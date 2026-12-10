@@ -155,6 +155,20 @@ describe("공용 방의 판 흐름", () => {
     expect(h.untilResults().results!.map((r) => r.id).sort()).toEqual(["a", "b"]);
   });
 
+  test("숫자가 아니거나 코스를 벗어난 차 상태는 버리고 마지막 정상 위치를 유지한다", () => {
+    const h = harness();
+    h.room.join("a");
+    h.room.join("b");
+    h.advance(7.1);
+    h.report("a", START_S + 50);
+    const round = h.last("round")!.round;
+    h.room.message("a", { t: "state", round, c: { x: "bad" as unknown as number, y: 0, a: 0, v: 0, z: 0, hz: 0, r: 0, f: 0, i: 99999, d: 0, kx: 0, ky: 0, ft: null }, h: [] });
+    h.advance(0.1);
+    const car = h.last("snap")!.cars.find((c) => c.id === "a")!;
+    expect(Number.isFinite(car.x)).toBe(true);
+    expect(car.i).toBe(idxAt(START_S + 50));
+  });
+
   test.each([1, 2, 3, 4, 5, 6])("혼자 봇과 달린 판에서 1등이 30초 안에 도착하고 오래 멈춰 선 봇은 스스로 빠져나온다 (seed %i)", (seed) => {
     const h = harness(seed);
     h.room.join("a");

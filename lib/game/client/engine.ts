@@ -349,11 +349,11 @@ export class GameEngine {
   private onKeyDown = (e: KeyboardEvent) => {
     if (/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName ?? "")) return;
     const k = e.key === " " ? "Space" : e.key;
-    if (!GAME_KEYS.includes(k) && !e.ctrlKey) return;
+    if (e.ctrlKey) this.keys.Control = true;
+    if (!GAME_KEYS.includes(k)) return;
     e.preventDefault();
     if (!this.me && !this.keys[k] && (k === "ArrowLeft" || k === "ArrowRight")) this.cycleFollow(k === "ArrowRight" ? 1 : -1);
     this.keys[k] = true;
-    if (e.ctrlKey) this.keys.Control = true;
   };
 
   private onKeyUp = (e: KeyboardEvent) => {

@@ -603,7 +603,7 @@ export class GameEngine {
     this.R = -cam.a - Math.PI / 2; this.cR = Math.cos(this.R); this.sR = Math.sin(this.R);
     this.AX = VW / 2; this.AY = Math.round(VH * 0.68);
     const { cR, sR, AX, AY } = this;
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "#2e7d32"; ctx.fillRect(0, 0, VW, VH);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "#b94d26"; ctx.fillRect(0, 0, VW, VH);
     ctx.setTransform(cR, sR, -sR, cR, AX - cam.x * cR + cam.y * sR, AY - cam.x * sR - cam.y * cR); ctx.drawImage(this.scenery.world, 0, 0); ctx.setTransform(1, 0, 0, 1, 0, 0);
     const rad = Math.hypot(VW, VH) * 0.75, vis = (x: number, y: number) => Math.abs(x - cam.x) < rad && Math.abs(y - cam.y) < rad;
     const raceT = this.localPhase().phase === "race" ? this.localPhase().t : 0;

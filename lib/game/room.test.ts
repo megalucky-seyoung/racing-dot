@@ -59,9 +59,13 @@ function harness(seed = 42) {
 
 const humans = (r: Msg<"round">) => r.roster.filter((e) => !e.bot);
 const bots = (r: Msg<"round">) => r.roster.filter((e) => e.bot);
+/** seat idle humans in the empty places so no bot joins the race */
+const fillSeats = (h: ReturnType<typeof harness>, taken: number) => {
+  for (let i = taken; i < 20; i++) h.room.join(`idle${i}`);
+};
 
 describe("공용 방의 판 흐름", () => {
-  test("혼자 들어오면 7초 카운트다운 뒤 봇 9대와 함께 총 10대가 출발한다", () => {
+  test("혼자 들어오면 7초 카운트다운 뒤 봇 19대와 함께 총 20대가 출발한다", () => {
     const h = harness();
     h.room.join("a");
     const cd = h.last("round")!;
@@ -72,12 +76,13 @@ describe("공용 방의 판 흐름", () => {
     h.advance(0.2);
     const race = h.last("round")!;
     expect(race.phase).toBe("race");
-    expect(race.roster).toHaveLength(10);
+    expect(race.roster).toHaveLength(20);
     expect(humans(race)).toHaveLength(1);
-    expect(bots(race)).toHaveLength(9);
+    expect(bots(race)).toHaveLength(19);
+    expect(new Set(race.roster.map((e) => e.name)).size).toBe(20);
   });
 
-  test("두 번째 사람이 들어온 판은 봇 없이 2대만 출발한다", () => {
+  test("두 번째 사람이 들어와도 봇 18대가 채워져 총 20대가 출발한다", () => {
     const h = harness();
     h.room.join("a");
     h.advance(2);
@@ -85,7 +90,10 @@ describe("공용 방의 판 흐름", () => {
     h.advance(5.5);
     const race = h.last("round")!;
     expect(race.phase).toBe("race");
-    expect(race.roster.map((e) => e.id).sort()).toEqual(["a", "b"]);
+    expect(race.roster).toHaveLength(20);
+    expect(humans(race).map((e) => e.id).sort()).toEqual(["a", "b"]);
+    expect(bots(race)).toHaveLength(18);
+    expect(new Set(race.roster.map((e) => e.ci)).size).toBe(20);
   });
 
   test("21번째 사람은 카운트다운 중에 들어와도 대기열에 선다", () => {
@@ -115,6 +123,7 @@ describe("공용 방의 판 흐름", () => {
     const h = harness();
     h.room.join("a");
     h.room.join("b");
+    fillSeats(h, 2);
     h.advance(7.1);
     h.advance(20, () => h.report("b", START_S + 10));
     h.report("a", FINISH_S + 1, h.raceT());
@@ -125,7 +134,7 @@ describe("공용 방의 판 흐름", () => {
     h.advance(0.4);
     const after = h.last("round")!;
     expect(after.phase).toBe("countdown");
-    expect(after.results!.map((r) => r.id)).toEqual(["a", "b"]);
+    expect(after.results!.slice(0, 2).map((r) => r.id)).toEqual(["a", "b"]);
     expect(after.results![0].ft).toBeCloseTo(firstAt, 1);
     expect(after.results![1].ft).toBeNull();
   });
@@ -134,6 +143,7 @@ describe("공용 방의 판 흐름", () => {
     const h = harness();
     h.room.join("a");
     h.room.join("b");
+    fillSeats(h, 2);
     h.advance(7.1);
     h.advance(44.7, () => { h.report("a", START_S + 400); h.report("b", START_S + 900); });
     expect(h.last("round")!.phase).toBe("race");
@@ -141,7 +151,7 @@ describe("공용 방의 판 흐름", () => {
     const after = h.last("round")!;
     expect(after.phase).toBe("countdown");
     // not finished → ordered by distance covered
-    expect(after.results!.map((r) => r.id)).toEqual(["b", "a"]);
+    expect(after.results!.slice(0, 2).map((r) => r.id)).toEqual(["b", "a"]);
   });
 
   test("레이스 중에 나간 참가자는 그 판과 순위에서 빠진다", () => {
@@ -151,8 +161,12 @@ describe("공용 방의 판 흐름", () => {
     h.room.join("c");
     h.advance(7.1);
     h.room.leave("c");
-    expect(h.last("round")!.roster.map((e) => e.id).sort()).toEqual(["a", "b"]);
-    expect(h.untilResults().results!.map((r) => r.id).sort()).toEqual(["a", "b"]);
+    const round = h.last("round")!;
+    expect(humans(round).map((e) => e.id).sort()).toEqual(["a", "b"]);
+    expect(round.roster).toHaveLength(19);
+    const ids = h.untilResults().results!.map((r) => r.id);
+    expect(ids).not.toContain("c");
+    expect(ids).toEqual(expect.arrayContaining(["a", "b"]));
   });
 
   test("숫자가 아니거나 코스를 벗어난 차 상태는 버리고 마지막 정상 위치를 유지한다", () => {

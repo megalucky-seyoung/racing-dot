@@ -222,14 +222,14 @@ export class Room {
     }
   }
 
-  /** a lone human gets 9 bots; two or more humans race without bots */
+  /** bots fill every empty seat so each round starts with SOLO_FIELD cars */
   private fillBots() {
     const humans = [...this.racers.values()].filter((r) => !r.bot);
     for (const r of [...this.racers.values()]) if (r.bot) this.racers.delete(r.id);
-    if (humans.length !== 1) return;
+    if (humans.length === 0) return;
     const used = new Set(humans.map((h) => h.ci));
     let ci = 0;
-    for (let k = 0; k < SOLO_FIELD - 1; k++) {
+    for (let k = 0; k < SOLO_FIELD - humans.length; k++) {
       while (used.has(ci % 20)) ci++;
       used.add(ci % 20);
       this.addRacer(`bot-${k}`, BOT_NAMES[k], ci % 20, true);

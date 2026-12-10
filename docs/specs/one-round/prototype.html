@@ -1,0 +1,959 @@
+<!--
+  prototype shell: the review chrome every prototype starts from.
+
+  Keep this comment in the prototype you grow from here: it is the contract,
+  and later turns work from that file rather than from this one.
+
+  Contract (extend product screens; keep the review shell):
+  - Product:  .sh-stage contains only end-user product UI. Keep review notes,
+               rationale, instructions, and approval controls in conversation.
+  - Screens:  <section data-screen="slug" data-title="Label"> inside .sh-stage.
+               The selector, arrow keys, and #hash routing build themselves.
+               Use one option per product destination or distinct surface,
+               named by its product role. Keep baselines, variants, comparison
+               labels, steps, indexes, and progress out of names and states.
+               Links may use href="#slug".
+  - States:   "Default" is automatic. A screen declares only representative
+               presets in data-states="Empty,Error". Use natural, screen-specific
+               names. Reserve presets for important multi-step results, forced
+               data or errors, or materially different structure; keep one-click
+               and transient states as interactions. Use data-when="Empty" on
+               preset-only elements. Call prototypeShell.setState("Name") on
+               entry and setState("Default") on exit, including when repeated
+               actions cross a preset condition.
+  - Viewport: "vp (m)" cycles full / 390 / 768. The 390 preset is a
+               fixed-height, internally scrolling phone frame. Start a
+               mobile-first prototype by adding class="sh-vp-390" to <body>
+               (or a bootstrap classList.add before the chrome script runs).
+  - Pinning:  keep in-frame bars (tab bars, CTAs) inside the phone with
+               position: sticky; position: fixed pins to the browser window.
+  - Tokens:   replace the project-tokens block with project tokens copied
+               verbatim. Map differing names to --background, --foreground, and
+               --font afterwards; replace network fonts with a system stack and
+               note that substitution. Without a design system, keep this
+               palette as the finished style. When the project ships dark
+               tokens, copy them under .sh-theme-dark, which the shell sets
+               on both the root element and body, so :root.sh-theme-dark and
+               body.sh-theme-dark work too. A .dark class or a
+               prefers-color-scheme media query copied verbatim would follow
+               the reviewer's system instead of the toggle.
+  - Theme:    the light / dark switch (t) changes the product surface only.
+               It appears only when a .sh-theme-dark rule declares dark tokens,
+               so a prototype without them carries no theme control. Prototypes
+               always load light; the review bar keeps its own dark styling in
+               both themes so it still reads as chrome.
+  - Placeholders: .wf-pic stands in for pictures the prototype has no real
+               files for. Use real text everywhere text belongs.
+
+  - Chrome:   Keep exactly the screen selector, selected-screen state selector,
+               viewport cycle, and theme toggle.
+
+  Self-contained by design: no build, no framework, no network.
+-->
+<meta charset="utf-8">
+<title>로드스터-분노의질주 · 한 판 프로토타입</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* ── project tokens: copied from app/globals.css ── */
+  :root {
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.145 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.145 0 0);
+    --primary: oklch(0.205 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.97 0 0);
+    --secondary-foreground: oklch(0.205 0 0);
+    --muted: oklch(0.97 0 0);
+    --muted-foreground: oklch(0.556 0 0);
+    --accent: oklch(0.97 0 0);
+    --accent-foreground: oklch(0.205 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    --border: oklch(0.922 0 0);
+    --input: oklch(0.922 0 0);
+    --ring: oklch(0.708 0 0);
+    --radius: 0.625rem;
+    /* Geist(network font) → system stack substitution */
+    --font: ui-sans-serif, system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+  .sh-theme-dark {
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: oklch(0.556 0 0);
+  }
+
+  /* ── review chrome (sh-*): keep; extend product styles elsewhere ── */
+  * { box-sizing: border-box }
+  body {
+    margin: 0; padding: 0 0 40px;
+    background: var(--background, #f6f6f6); color: var(--foreground, #3a3a3a);
+    font-family: var(--font, system-ui, sans-serif);
+  }
+  .sh-bar {
+    position: sticky; top: 0; z-index: 999;
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+    padding: 8px 12px; background: #191a1c; color: #d7d7d7;
+    font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .sh-bar b, .sh-control-label { color: #8a8f98; font-weight: 500 }
+  .sh-control { display: inline-flex; gap: 5px; align-items: center }
+  .sh-bar button {
+    border: 1px solid #3a3d42; background: none; color: inherit;
+    font: inherit; padding: 2px 9px; border-radius: 99px; cursor: pointer;
+  }
+  .sh-bar select {
+    width: 170px; border: 1px solid #3a3d42; background: #232428; color: inherit;
+    font: inherit; padding: 3px 28px 3px 9px; border-radius: 7px; cursor: pointer;
+    color-scheme: dark;
+  }
+  #sh-screen { width: 190px }
+  .sh-bar button.on { background: #d7d7d7; color: #191a1c; border-color: #d7d7d7 }
+  .sh-theme { display: inline-flex; border: 1px solid #3a3d42; border-radius: 99px; overflow: hidden }
+  .sh-theme button { border: 0; border-radius: 0; padding: 2px 10px }
+  .sh-spacer { flex: 1 }
+  .sh-stage { max-width: 960px; margin: 0 auto; padding: 12px 16px 0 }
+  [hidden] { display: none !important }
+
+  /* viewport presets */
+  .sh-vp-390 .sh-stage {
+    max-width: 390px; background: var(--background, #f6f6f6);
+    border: 10px solid #191a1c; border-radius: 28px;
+    padding: 16px 12px; height: min(844px, calc(100dvh - 52px));
+    overflow-y: auto; margin-top: 12px;
+  }
+  .sh-vp-768 .sh-stage {
+    max-width: 768px; border: 1px solid #c4c4c4; border-radius: 12px;
+    padding: 16px; margin-top: 12px;
+  }
+
+  /* placeholders */
+  .wf-pic  { border-radius: 4px; background:
+             repeating-linear-gradient(45deg, #e9e9e9, #e9e9e9 6px, #f2f2f2 6px, #f2f2f2 12px) }
+  .sh-theme-dark .wf-pic { background: repeating-linear-gradient(45deg,
+             color-mix(in srgb, var(--foreground) 16%, transparent) 0 6px,
+             color-mix(in srgb, var(--foreground) 8%, transparent) 6px 12px) }
+</style>
+<style>
+  /* ── product styles ── */
+  .sh-stage { max-width: 1100px }
+  .game {
+    position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden;
+    background: #2f7d32; border-radius: var(--radius); user-select: none;
+    font-family: var(--font); color: #fff;
+  }
+  .game canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; display: block }
+  .hud { position: absolute; inset: 0; pointer-events: none; font-size: clamp(10px, 1.25vw, 13px) }
+  .hud .panel {
+    background: oklch(0.145 0 0 / 0.78); color: oklch(0.985 0 0);
+    border: 1px solid oklch(1 0 0 / 12%); border-radius: calc(var(--radius) * 0.8);
+    backdrop-filter: blur(2px);
+  }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums }
+  /* F1-style timing tower */
+  .tower { position: absolute; top: 2.5%; left: 1.6%; width: 19%; padding: 4px 0; pointer-events: auto; font-size: .92em; opacity: .92 }
+  .tower li.sep { color: oklch(0.708 0 0); line-height: 1; cursor: default }
+  .tower h3 { margin: 0 10px 4px; font-size: 0.85em; letter-spacing: .08em; color: oklch(0.708 0 0); font-weight: 600; display: flex; justify-content: space-between }
+  .tower ol { list-style: none; margin: 0; padding: 0 }
+  .tower li { display: grid; grid-template-columns: 1.7em 4px 1fr auto; gap: 6px; align-items: center; padding: 1px 10px; line-height: 1.55; cursor: default }
+  .tower li .pos { text-align: right; color: oklch(0.708 0 0) }
+  .tower li .chip { height: 0.95em; border-radius: 1px }
+  .tower li .nm { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+  .tower li .gap { color: oklch(0.708 0 0); font-size: .9em }
+  .tower li.me { background: oklch(0.985 0 0 / 0.16) }
+  .tower li.me .nm { font-weight: 700 }
+  .tower li.follow { box-shadow: inset 2px 0 0 #ffd54a }
+  .spectating .tower li { cursor: pointer }
+  .spectating .tower li:hover { background: oklch(0.985 0 0 / 0.1) }
+  .bot { font-size: .78em; color: oklch(0.708 0 0); margin-left: 4px; border: 1px solid oklch(1 0 0 / 20%); border-radius: 3px; padding: 0 3px }
+  .timer { position: absolute; top: 2.5%; left: 50%; transform: translateX(-50%); padding: 4px 14px; text-align: center }
+  .timer .t { font-size: 1.5em; font-weight: 700 }
+  .timer .sub { font-size: .85em; color: oklch(0.708 0 0) }
+  .timer.closing .sub { color: #ffd54a }
+  .place { position: absolute; top: 2.5%; right: 1.6%; padding: 6px 14px; text-align: right }
+  .place .big { font-size: 2.2em; font-weight: 800; line-height: 1 }
+  .place .big small { font-size: .45em; color: oklch(0.708 0 0); font-weight: 600 }
+  .place .lbl { font-size: .8em; color: oklch(0.708 0 0) }
+  .bottom { position: absolute; bottom: 3%; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 6px 12px; white-space: nowrap }
+  .boost { width: 9em; height: .7em; background: oklch(1 0 0 / 15%); border-radius: 99px; overflow: hidden }
+  .boost i { display: block; height: 100%; background: #4fc3f7; width: 100% }
+  .boost.on i { background: #ffd54a }
+  .boost.air i { background: #b3e5fc }
+  .boost.air.on i { background: #ffffff }
+  kbd { font-family: var(--mono); font-size: .85em; border: 1px solid oklch(1 0 0 / 30%); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px }
+  .keys { color: oklch(0.85 0 0); font-size: .9em }
+  .count { position: absolute; inset: 0; display: grid; place-items: start center; padding-top: 9%; pointer-events: none }
+  .count b { font-family: var(--mono); font-size: clamp(48px, 13vw, 150px); font-weight: 900; color: #fff;
+             text-shadow: 4px 4px 0 #1b1b1b, -2px -2px 0 #1b1b1b, 2px -2px 0 #1b1b1b, -2px 2px 0 #1b1b1b }
+  .count b.go { color: #ffd54a }
+  .count .cap { position: absolute; top: 42%; font-weight: 700; text-shadow: 2px 2px 0 #1b1b1b }
+  .results { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(420px, 46%); padding: 12px 0 10px; pointer-events: auto }
+  .results header { display: flex; justify-content: space-between; align-items: baseline; padding: 0 16px 8px; border-bottom: 1px solid oklch(1 0 0 / 12%) }
+  .results header h2 { margin: 0; font-size: 1.25em }
+  .results header .next { color: oklch(0.708 0 0) }
+  .results header .next b { color: #ffd54a; font-size: 1.3em; margin-left: 4px }
+  .results table { width: 100%; border-collapse: collapse; margin-top: 4px }
+  .results td { padding: 2px 16px; line-height: 1.5; color: oklch(0.985 0 0); font-size: 1em }
+  .results.panel { background: oklch(0.145 0 0 / 0.9) }
+  .results td.r { text-align: right; color: oklch(0.708 0 0) }
+  .results td.pos { width: 2.5em; color: oklch(0.708 0 0) }
+  .results td.pos.p1 { color: #ffd54a; font-weight: 800 }
+  .results tr.me td { background: oklch(0.985 0 0 / 0.16); font-weight: 700; color: #fff }
+  .results tr.dnf td.r { font-style: italic }
+  .results .scroll { max-height: 15em; overflow: auto }
+  .queue-banner { position: absolute; bottom: 3%; left: 50%; transform: translateX(-50%); padding: 8px 16px; text-align: center; white-space: nowrap }
+  .queue-banner strong { color: #ffd54a }
+  .queue-banner .keys { margin-top: 2px }
+  .tag { position: absolute; transform: translate(-50%, -100%); font-weight: 800; font-size: .95em; color: #fff; text-shadow: 1px 1px 0 #1b1b1b, -1px -1px 0 #1b1b1b, 1px -1px 0 #1b1b1b, -1px 1px 0 #1b1b1b; white-space: nowrap }
+  .tag.me { color: #ffd54a }
+  .toast { position: absolute; top: 15%; left: 50%; transform: translateX(-50%); padding: 6px 14px; font-weight: 700; white-space: nowrap }
+  .focus-hint { position: absolute; inset: 0; display: grid; place-items: center; background: oklch(0 0 0 / 0.35); pointer-events: auto; cursor: pointer; font-weight: 700 }
+  .game .minimap { position: absolute; inset: auto 1.6% 3% auto; width: 15%; height: auto; image-rendering: auto; pointer-events: none }
+  .boost.air i { background: #b3e5fc }
+  .boost.air.on i { background: #ffffff }
+  .keys b.ready { color: #ffd54a; font-weight: 700 }
+  .finish { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; animation: pop .35s ease-out }
+  .finish b { font-family: var(--mono); font-size: clamp(40px, 9vw, 110px); font-weight: 900; color: #ffd54a; text-shadow: 4px 4px 0 #1b1b1b, -2px -2px 0 #1b1b1b, 2px -2px 0 #1b1b1b, -2px 2px 0 #1b1b1b; letter-spacing: .04em }
+  .finish .rec { font-size: clamp(16px, 2.6vw, 30px); font-weight: 800; color: #fff; text-shadow: 2px 2px 0 #1b1b1b, -1px -1px 0 #1b1b1b }
+  @keyframes pop { from { transform: scale(.6); opacity: 0 } to { transform: scale(1); opacity: 1 } }
+  .tag.wreck { color: #ff5252; font-size: 1.05em }
+  .pop { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; font-weight: 800; font-size: .85em; color: #fff; background: #c62828; border: 1px solid #ff8a80; border-radius: 4px; padding: 0 5px; box-shadow: 2px 2px 0 #1b1b1b }
+  .pop.big { font-size: 1.05em; background: #b71c1c }
+  .place .repair { font-size: .8em; color: #ff8a80; margin-top: 2px }
+  .place .repair.hot { color: #ff5252; font-weight: 800 }
+  .results .cost { color: #ff8a80; font-size: .85em }
+  .results.two { width: min(720px, 78%) }
+  .results .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 }
+  .results .cols .col + .col { border-left: 1px solid oklch(1 0 0 / 12%) }
+  .results .cols h3 { margin: 8px 16px 2px; font-size: .85em; color: oklch(0.708 0 0); font-weight: 600 }
+  .results .cols td { padding: 2px 12px }
+  .place .repair b { color: #ffd54a }
+  .keys { position: absolute; left: 50%; bottom: 12%; transform: translateX(-50%); padding: 10px 16px; pointer-events: none; background: oklch(0.145 0 0 / 78%); color: #fff; border-radius: 10px; font-size: clamp(11px, 1.6vw, 14px) }
+  .keys .kt { font-weight: 800; color: #ffd54a; margin-bottom: 4px }
+  .keys ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px }
+  .keys li { display: flex; align-items: center; gap: 10px; white-space: nowrap }
+  .keys .kk { min-width: 7.5em; display: inline-flex; gap: 3px; align-items: center }
+  .keys kbd { font-family: var(--mono); font-size: .9em; padding: 1px 6px; border-radius: 4px; background: #fafafa; color: #1b1b1b; box-shadow: 0 2px 0 #9e9e9e; font-weight: 700 }
+</style>
+
+<header class="sh-bar">
+  <b>proto</b>
+  <label class="sh-control"><span class="sh-control-label">screen</span><select id="sh-screen"></select></label>
+  <span class="sh-spacer"></span>
+  <label class="sh-control"><span class="sh-control-label">state</span><select id="sh-state"></select></label>
+  <button id="sh-vp">vp: full (m)</button>
+  <div class="sh-theme" id="sh-theme" role="group" aria-label="theme (t)" hidden>
+    <button data-theme="light">light</button><button data-theme="dark">dark</button>
+  </div>
+</header>
+
+<main class="sh-stage">
+<section data-screen="racer" data-title="참가자 화면" data-states="카운트다운,레이스 막판,순위">
+  <div class="game" data-component="new:GameView" id="mount-racer"></div>
+</section>
+
+<section data-screen="spectator" data-title="관전자 화면 (대기열)" data-states="순위">
+  <div class="game spectating" data-component="new:GameView" id="mount-spectator"></div>
+</section>
+</main>
+
+<script>
+  const stage = document.querySelector('.sh-stage');
+  const screens = [...stage.querySelectorAll('[data-screen]')];
+  const screenSelect = document.getElementById('sh-screen');
+  const stateSelect = document.getElementById('sh-state');
+  const vpBtn = document.getElementById('sh-vp');
+  const themeCtl = document.getElementById('sh-theme');
+  const themeBtns = [...themeCtl.querySelectorAll('button')];
+  let current = null;
+  let currentStates = [];
+
+  screens.forEach(s => {
+    const option = document.createElement('option');
+    option.textContent = s.dataset.title || s.dataset.screen;
+    option.value = s.dataset.screen;
+    screenSelect.append(option);
+  });
+  screenSelect.onchange = () => show(screenSelect.value);
+
+  function show(slug) {
+    current = screens.find(s => s.dataset.screen === slug) || screens[0];
+    screens.forEach(s => s.hidden = s !== current);
+    screenSelect.value = current.dataset.screen;
+    history.replaceState(null, '', '#' + current.dataset.screen);
+    buildStates();
+  }
+
+  function buildStates() {
+    const declared = (current.dataset.states || '').split(',').map(x => x.trim()).filter(Boolean);
+    currentStates = ['Default', ...declared.filter(name => name !== 'Default')];
+    stateSelect.innerHTML = '';
+    currentStates.forEach(name => {
+      const option = document.createElement('option');
+      option.textContent = name;
+      option.value = name;
+      stateSelect.append(option);
+    });
+    applyState('Default');
+  }
+
+  function applyState(name) {
+    const active = currentStates.includes(name) ? name : 'Default';
+    current.querySelectorAll('[data-when]').forEach(el => {
+      el.hidden = !el.dataset.when.split(',').map(x => x.trim()).includes(active);
+    });
+    stateSelect.value = active;
+  }
+  stateSelect.onchange = () => applyState(stateSelect.value);
+
+  window.prototypeShell = {
+    showScreen: show,
+    setState: applyState,
+    getScreen: () => current?.dataset.screen,
+    getState: () => stateSelect.value
+  };
+
+  const VPS = ['full', '390', '768'];
+  let vp = VPS.find(v => document.body.classList.contains('sh-vp-' + v)) || 'full';
+  function applyVp() {
+    VPS.forEach(v => document.body.classList.toggle('sh-vp-' + v, v === vp && v !== 'full'));
+    vpBtn.textContent = 'vp: ' + vp + ' (m)';
+    vpBtn.classList.toggle('on', vp !== 'full');
+  }
+  vpBtn.onclick = () => { vp = VPS[(VPS.indexOf(vp) + 1) % VPS.length]; applyVp(); };
+  applyVp();
+
+  const hasDark = [...document.styleSheets].some(sheet => {
+    try {
+      return [...sheet.cssRules].some(rule => (rule.selectorText || '')
+        .split(',').some(part => /\.sh-theme-dark$/.test(part.trim())));
+    } catch { return false }
+  });
+  let dark = false;
+  function applyTheme() {
+    document.documentElement.classList.toggle('sh-theme-dark', dark);
+    document.body.classList.toggle('sh-theme-dark', dark);
+    themeBtns.forEach(b => b.classList.toggle('on', (b.dataset.theme === 'dark') === dark));
+  }
+  themeCtl.hidden = !hasDark;
+  themeBtns.forEach(b => b.onclick = () => { dark = b.dataset.theme === 'dark'; applyTheme(); });
+  applyTheme();
+
+  addEventListener('keydown', e => {
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const i = screens.indexOf(current);
+    if (e.key === 'ArrowRight') show(screens[(i + 1) % screens.length].dataset.screen);
+    if (e.key === 'ArrowLeft') show(screens[(i - 1 + screens.length) % screens.length].dataset.screen);
+    if (e.key === 'm') vpBtn.click();
+    if (e.key === 't' && !themeCtl.hidden) { dark = !dark; applyTheme(); }
+  });
+
+  addEventListener('hashchange', () => show(location.hash.slice(1)));
+  show(location.hash.slice(1));
+</script>
+<script>
+(() => {
+  // ───────────────────────── helpers ─────────────────────────
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+
+  // ───────────────────────── one-way course (start ≠ finish) ─────────────────────────
+  const WW = 1500, WH = 1120, HALF = 30, LANE = 20, STEP = 2.5;
+  const CTRL = [[90, 980], [300, 1010], [560, 960], [700, 800], [620, 610], [430, 520], [330, 340], [470, 160], [760, 120], [960, 250], [940, 470], [1080, 650], [1300, 700], [1410, 520], [1380, 300]];
+  const pts = [];
+  {
+    const dense = [];
+    for (let i = 0; i < CTRL.length - 1; i++) {
+      const p0 = CTRL[Math.max(0, i - 1)], p1 = CTRL[i], p2 = CTRL[i + 1], p3 = CTRL[Math.min(CTRL.length - 1, i + 2)];
+      for (let t = 0; t < 1; t += 0.01) {
+        const t2 = t * t, t3 = t2 * t, f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+        dense.push({ x: f(p0[0], p1[0], p2[0], p3[0]), y: f(p0[1], p1[1], p2[1], p3[1]) });
+      }
+    }
+    dense.push({ x: CTRL.at(-1)[0], y: CTRL.at(-1)[1] });
+    let acc = 0; pts.push(dense[0]);
+    for (let i = 1; i < dense.length; i++) { acc += Math.hypot(dense[i].x - dense[i - 1].x, dense[i].y - dense[i - 1].y); if (acc >= STEP) { pts.push(dense[i]); acc = 0; } }
+  }
+  const RACE_LEN = 2600; pts.length = Math.min(pts.length, Math.round((150 + RACE_LEN + 150) / STEP) + 1); // trimmed so the leader finishes in ≈26s
+  const N = pts.length, S = pts.map((_, i) => i * STEP), TOTAL = S[N - 1];
+  pts.forEach((p, i) => { const n = pts[Math.min(N - 1, i + 1)], q = pts[Math.max(0, i - 1)]; p.a = Math.atan2(n.y - q.y, n.x - q.x); p.nx = -Math.sin(p.a); p.ny = Math.cos(p.a); });
+  const START_S = 150, FINISH_S = TOTAL - 150, RACE = FINISH_S - START_S;
+  // 벽타기 구간: tall walls on both sides; the wall face (HALF..HALF+FACE) is drivable
+  const FACE = 14, ZK = RACE / 1300, ZONES = [[150, 290], [400, 540], [640, 780], [880, 1010], [1100, 1220]].flatMap(([a, b]) => [[a, b], [a + 1300, b + 1300]]).filter(([a, b]) => b < 2560).map(([a, b]) => [START_S + a, START_S + b]);
+  const zoneAt = s => ZONES.find(([a, b]) => s >= a && s <= b);
+  const tailAt = s => ZONES.some(([, b]) => s > b && s < b + 45);
+  function nearest(x, y, guess) {
+    let best = 0, bd = Infinity;
+    const a = guess == null ? 0 : Math.max(0, guess - 40), b = guess == null ? N - 1 : Math.min(N - 1, guess + 40);
+    for (let i = a; i <= b; i++) { const p = pts[i], d = (p.x - x) ** 2 + (p.y - y) ** 2; if (d < bd) { bd = d; best = i; } }
+    return { i: best, d: Math.sqrt(bd) };
+  }
+  const idxAt = s => clamp(Math.round(s / STEP), 0, N - 1);
+  const posAt = (s, lat) => { const p = pts[idxAt(s)]; return { x: p.x + p.nx * lat, y: p.y + p.ny * lat, a: p.a }; };
+
+  // ───────────────────────── world bake (ground only) ─────────────────────────
+  const world = document.createElement('canvas'); world.width = WW; world.height = WH;
+  {
+    const g = world.getContext('2d');
+    for (let y = 0; y < WH; y += 16) for (let x = 0; x < WW; x += 16) { g.fillStyle = ((x + y) / 16) % 2 ? '#4caf50' : '#43a047'; g.fillRect(x, y, 16, 16); }
+    for (let k = 0; k < 14000; k++) { g.fillStyle = rnd() < .5 ? '#3b8f3f' : '#5cbf60'; g.fillRect(rnd() * WW | 0, rnd() * WH | 0, 1, 1 + (rnd() < .4)); }
+    g.fillStyle = '#4b4d55'; pts.forEach(p => { g.beginPath(); g.arc(p.x, p.y, HALF, 0, Math.PI * 2); g.fill(); });
+    for (let k = 0; k < 9000; k++) { const p = pts[rnd() * N | 0], l = (rnd() * 2 - 1) * (HALF - 2); g.fillStyle = rnd() < .5 ? '#555760' : '#43454c'; g.fillRect(p.x + p.nx * l | 0, p.y + p.ny * l | 0, 1, 1); }
+    pts.forEach((p, i) => { if (!zoneAt(S[i])) return; for (const side of [-1, 1]) for (let l = HALF - 2; l <= HALF + FACE; l += 1) { const band = Math.floor((S[i] + l * 0.6) / 8) % 2; g.fillStyle = l > HALF + FACE - 2 ? '#0d3c78' : band ? '#5d7fa6' : '#7b9cc4'; g.fillRect(p.x + p.nx * l * side - 1 | 0, p.y + p.ny * l * side - 1 | 0, 2, 2); } });
+    pts.forEach((p, i) => {
+      if (zoneAt(S[i])) return;
+      for (const side of [-1, 1]) { g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(p.x + p.nx * (HALF + 1) * side - 2 | 0, p.y + p.ny * (HALF + 1) * side - 1 | 0, 4, 4); }
+      if (S[i] > START_S && S[i] < FINISH_S && Math.floor(S[i] / 9) % 2 === 0) { g.fillStyle = '#e8e2c8'; for (const o of [-LANE / 2, LANE / 2]) g.fillRect(p.x + p.nx * o - .5 | 0, p.y + p.ny * o - .5 | 0, 2, 2); }
+    });
+    const band = (s, colA, colB, rows) => { const p = pts[idxAt(s)]; for (let r = 0; r < rows; r++) for (let l = -HALF + 1; l < HALF; l += 3) { g.fillStyle = (Math.floor((l + HALF) / 3) + r) % 2 ? colA : colB; const ox = p.x + p.nx * l + Math.cos(p.a) * (r * 3 - rows * 1.5), oy = p.y + p.ny * l + Math.sin(p.a) * (r * 3 - rows * 1.5); g.fillRect(ox | 0, oy | 0, 3, 3); } };
+    band(START_S, '#2e7d32', '#fafafa', 2); band(FINISH_S, '#111', '#fafafa', 3);
+    // grid boxes behind the start line
+    for (let k = 0; k < 21; k++) { const p = posAt(START_S - 14 - Math.floor(k / 3) * 20, (k % 3 - 1) * LANE); g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(p.x - 6 | 0, p.y | 0, 12, 1); }
+  }
+
+  // ───────────────────────── sprite stacks ─────────────────────────
+  const stack = (w, h, layers, paint) => Array.from({ length: layers }, (_, k) => { const c = document.createElement('canvas'); c.width = w; c.height = h; paint(c.getContext('2d'), k); return c; });
+  const px = (g, x, y, c, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  const shade = (hex, f) => { const n = parseInt(hex.slice(1), 16); return `rgb(${clamp(((n >> 16) & 255) * f, 0, 255) | 0},${clamp(((n >> 8) & 255) * f, 0, 255) | 0},${clamp((n & 255) * f, 0, 255) | 0})`; };
+  function carStack(col) { // roadster facing +x, 20×11, 7 layers
+    const dark = shade(col, .55), lite = shade(col, 1.25);
+    return stack(20, 11, 7, (g, k) => {
+      const wheels = c => [[3, 0], [14, 0], [3, 9], [14, 9]].forEach(([x, y]) => px(g, x, y, c, 4, 2));
+      if (k === 0) { px(g, 2, 1, '#141414', 16, 9); wheels('#1c1c1c'); }
+      if (k === 1) { px(g, 1, 1, dark, 18, 9); wheels('#2a2a2a'); px(g, 18, 2, '#ffe9a6', 1, 2); px(g, 18, 7, '#ffe9a6', 1, 2); px(g, 1, 2, '#c62828', 1, 2); px(g, 1, 7, '#c62828', 1, 2); }
+      if (k === 2) { px(g, 1, 1, col, 18, 9); px(g, 1, 1, dark, 18, 1); px(g, 1, 9, dark, 18, 1); }
+      if (k === 3) { px(g, 2, 1, col, 16, 9); px(g, 14, 2, lite, 4, 7); }
+      if (k === 4) { px(g, 3, 2, col, 14, 7); px(g, 13, 2, '#9fd8ff', 2, 7); px(g, 7, 3, '#262626', 5, 5); px(g, 8, 4, '#3d3d3d', 2, 3); }
+      if (k === 5) { px(g, 13, 2, '#bfe6ff', 1, 7); px(g, 4, 2, lite, 2, 7); px(g, 3, 3, dark, 1, 5); }
+      if (k === 6) px(g, 13, 3, '#e6f6ff', 1, 5);
+    });
+  }
+  function houseStack(roof) {
+    const W = 30, H = 24, wallC = '#f1e4c8', wallD = '#d8c6a3';
+    return stack(W + 2, H + 2, 18, (g, k) => {
+      if (k < 9) {
+        px(g, 1, 1, wallD, W, H); px(g, 2, 2, wallC, W - 2, H - 2);
+        if (k >= 3 && k <= 6) { [6, 20].forEach(x => { px(g, x, H, '#5aa8d8', 4, 1); px(g, x, 1, '#5aa8d8', 4, 1); }); px(g, W, 8, '#5aa8d8', 1, 4); px(g, 1, 12, '#5aa8d8', 1, 4); }
+        if (k < 7) px(g, 13, H, '#8d5a2b', 4, 1);
+      } else {
+        const r = k - 9, inset = Math.round(r * 1.45); if (inset * 2 >= H + 2) return;
+        px(g, 0, inset, shade(roof, .75), W + 2, H + 2 - inset * 2); px(g, 1, inset + 1, roof, W, H - inset * 2);
+        if (r % 2) px(g, 0, inset, shade(roof, 1.15), W + 2, 1);
+        if (k >= 13 && k <= 16) px(g, 22, 4, '#9e6b4a', 3, 3);
+      }
+    });
+  }
+  function treeStack() {
+    const lean = [rnd() * 2 - 1, rnd() * 2 - 1];
+    return stack(22, 22, 16, (g, k) => {
+      if (k < 4) return px(g, 9, 9, k < 2 ? '#5d4037' : '#6d4c41', 4, 4);
+      const t = (k - 3) / 13, r = 10 * Math.sin(Math.PI * clamp(t * 0.95 + 0.05, 0, 1)), cx = 11 + lean[0] * t * 1.5, cy = 11 + lean[1] * t * 1.5;
+      for (let y = 0; y < 22; y++) for (let x = 0; x < 22; x++) { const d = Math.hypot(x + .5 - cx, y + .5 - cy); if (d < r - rnd() * 1.3) px(g, x, y, d > r - 1.6 ? '#2e7d32' : (rnd() < .18 ? '#66bb6a' : t > .6 ? '#4caf50' : '#388e3c')); }
+    });
+  }
+  function archStack(colA, colB) { // gantry across the course: posts + banner on top (cars pass beneath)
+    const W = 6, H = HALF * 2 + 12;
+    return stack(W, H, 24, (g, k) => {
+      px(g, 1, 0, '#555', 4, 4); px(g, 1, H - 4, '#555', 4, 4);
+      if (k >= 18) for (let y = 0; y < H; y++) px(g, 0, y, Math.floor(y / 4 + k) % 2 ? colA : colB, W, 1);
+    });
+  }
+  const OBS_H = 7;
+  const obsSet = stack(7, 18, OBS_H, (g, k) => { for (let y = 0; y < 18; y++) px(g, 0, y, Math.floor((y + k) / 3) % 2 ? '#fafafa' : '#ff7a1a', 7, 1); if (k === 0) px(g, 0, 0, '#3a3a3a', 7, 18); if (k === OBS_H - 1) { px(g, 1, 1, '#ffd54a', 5, 1); px(g, 1, 16, '#ffd54a', 5, 1); } });
+
+  // static scenery
+  const props = [];
+  { const houseSets = ['#e53935', '#d84315', '#c62828', '#1e88e5', '#6d4c41'].map(houseStack), treeSets = Array.from({ length: 6 }, treeStack);
+    for (let tries = 0; props.length < 110 && tries < 6000; tries++) {
+      const isHouse = rnd() < .3, x = 30 + rnd() * (WW - 60), y = 30 + rnd() * (WH - 60);
+      if (nearest(x, y).d < HALF + (isHouse ? 32 : 20)) continue;
+      if (props.some(p => Math.hypot(p.x - x, p.y - y) < (isHouse || p.house ? 40 : 18))) continue;
+      props.push({ x, y, a: isHouse ? (rnd() < .5 ? 0 : Math.PI / 2) + (rnd() - .5) * .3 : rnd() * 6.28, house: isHouse, set: isHouse ? houseSets[rnd() * houseSets.length | 0] : treeSets[rnd() * treeSets.length | 0] });
+    } }
+  { const sp = pts[idxAt(START_S)], fp = pts[idxAt(FINISH_S)]; props.push({ x: sp.x, y: sp.y, a: sp.a, set: archStack('#2e7d32', '#fafafa') }, { x: fp.x, y: fp.y, a: fp.a, set: archStack('#111111', '#fafafa') }); }
+  // 가벽 along both sides + end caps
+  const WALL_H = 5, walls = [];
+  for (let i = 0; i < N; i += 2) for (const side of [-1, 1]) { const p = pts[i], z = zoneAt(S[i]) || tailAt(S[i]), off = z ? HALF + FACE + 2 : HALF + 1; walls.push({ x: p.x + p.nx * off * side, y: p.y + p.ny * off * side, red: Math.floor(S[i] / 9) % 2 === 0, tall: !!z }); }
+  for (const i of [0, N - 1]) { const p = pts[i]; for (let l = -HALF; l <= HALF; l += 3) walls.push({ x: p.x + p.nx * l, y: p.y + p.ny * l, red: Math.floor((l + HALF) / 6) % 2 === 0 }); }
+  // 방해물: barricades on 1–2 of the 3 lanes
+  const obstacles = [];
+
+  // 공중 방해물: traffic-light gantries; lights hang over 1–2 lanes and only hit airborne cars
+  const OH_LOW = 6, overheads = [], gantries = [], gantrySets = {};
+  function gantryStack(mask) {
+    const W = 8, H = HALF * 2 + 8, mid = H / 2;
+    return stack(W, H, 19, (g, k) => {
+      px(g, 2, 0, '#4a4a4a', 4, 3); px(g, 2, H - 3, '#4a4a4a', 4, 3);
+      if (k >= 17) px(g, 3, 0, k === 18 ? '#8a8a8a' : '#5a5a5a', 2, H);
+      [-1, 0, 1].forEach((ln, j) => { if (!(mask >> j & 1)) return; const c0 = mid + ln * LANE;
+        if (k >= 9 && k <= 16) { px(g, 1, c0 - 7, '#1b1b1b', 6, 14); if (k >= 15) { px(g, 2, c0 - 6, '#ff3b30', 4, 3); px(g, 2, c0 - 1, '#ffcc00', 4, 3); px(g, 2, c0 + 4, '#34c759', 4, 3); } } });
+    });
+  }
+  { let s0 = START_S + 80, last = '', safe = 0; // safe: a ground lane kept open, shifting one lane at a time
+    while (s0 < FINISH_S - 50) {
+      const z = zoneAt(s0), type = z ? (rnd() < .8 ? 'g' : 'o') : (last === 'g' ? (rnd() < .55 ? 'o' : 'g') : (rnd() < .7 ? 'g' : 'o'));
+      if (type === 'g' && rnd() < 0.3) safe = clamp(safe + (rnd() < .5 ? -1 : 1), -1, 1);
+      const pool = type === 'g' ? [-1, 0, 1].filter(l => l !== safe) : [-1, 0, 1];
+      const lanes = pool.sort(() => rnd() - .5).slice(0, z ? 2 : rnd() < .7 ? 1 : 2);
+      if (type === 'g') for (const ln of lanes) { const p = posAt(s0, ln * LANE); obstacles.push({ x: p.x, y: p.y, a: p.a, s: s0, lane: ln * LANE }); }
+      else { let mask = 0; for (const ln of lanes) { mask |= 1 << (ln + 1); const p = posAt(s0, ln * LANE); overheads.push({ x: p.x, y: p.y, a: p.a, s: s0, lane: ln * LANE }); }
+        const p = posAt(s0, 0); gantries.push({ x: p.x, y: p.y, a: p.a, set: gantrySets[mask] ||= gantryStack(mask) }); }
+      s0 += (type !== last && last ? 34 : 24) + rnd() * 16; last = type;
+    } }
+
+  // ───────────────────────── cars ─────────────────────────
+  const COLORS = ['#e53935', '#1e88e5', '#fdd835', '#43a047', '#8e24aa', '#fb8c00', '#00acc1', '#ec407a', '#f5f5f5', '#6d4c41', '#3949ab', '#c0ca33', '#26a69a', '#ff7043', '#90a4ae', '#ab47bc', '#7cb342', '#ffa726', '#5c6bc0', '#d4e157'];
+  const carSets = COLORS.map(carStack);
+  const BOT_NAMES = ['스타맨', '팰컨헤비', '화성직행', '궤도이탈', '부스터재활용', '제로백', '하이퍼루프', '트윗폭주', '도지코인'];
+  const HUMANS = ['화성가는길', '일론아미안해', '퇴근하고달림', 'roadster_kim', '분노의질주러', '민트초코라떼', '드리프트장인', '우주에서만나', '감자칩한봉지', '야근탈출', 'speedrun_jin', '오늘도꼴찌', '빨간차좋아', '로켓발사대기'];
+  const ME = '스타맨42';
+  const MAX_SPEED = 147, BOOST_SPEED = MAX_SPEED * 1.42;
+  const HOP_ROLL_T = 0.6, FLIP_T = 0.75, HOVER_Z = 13, HOVER_MAX = 5, CAR_R = 7, BOOST_DUR = 1.2, BOOST_CD = 3;
+  const parts = [];
+  const WRECK_AT = 30000000;
+  const won = n => { const m = Math.round(n / 10000); return m >= 10000 ? `${Math.floor(m / 10000)}억${m % 10000 ? ' ' + (m % 10000).toLocaleString() + '만' : ''}원` : `${m.toLocaleString()}만원`; };
+  const cloneSet = set => set.map(cv => { const n = document.createElement('canvas'); n.width = cv.width; n.height = cv.height; n.getContext('2d').drawImage(cv, 0, 0); return n; });
+  function wreckStack(col) {
+    const dark = shade(col, .45), mid = shade(col, .7);
+    return stack(22, 13, 4, (g, k) => {
+      for (let y = 0; y < 13; y++) for (let x = 0; x < 22; x++) {
+        const edge = Math.min(x, 21 - x, y, 12 - y); if (edge < (k ? 1 : 0) + (rnd() < .35 ? 1 : 0)) continue;
+        const r = rnd(); px(g, x, y, k === 3 ? (r < .3 ? '#2a2a2a' : r < .5 ? '#9fd8ff' : mid) : r < .25 ? '#1b1b1b' : r < .55 ? dark : mid);
+      }
+      if (k === 0) { px(g, 2, 0, '#111', 3, 2); px(g, 16, 11, '#111', 3, 2); }
+    });
+  }
+  const towSet = stack(26, 12, 8, (g, k) => {
+    if (k === 0) { px(g, 1, 1, '#141414', 24, 10); [[3, 0], [9, 0], [19, 0], [3, 10], [9, 10], [19, 10]].forEach(([x, y]) => px(g, x, y, '#1c1c1c', 4, 2)); }
+    if (k >= 1 && k <= 2) { px(g, 1, 1, '#616161', 16, 10); px(g, 17, 1, '#f9a825', 8, 10); }
+    if (k >= 3 && k <= 5) { px(g, 17, 1, '#fbc02d', 8, 10); if (k === 5) px(g, 22, 2, '#9fd8ff', 2, 8); px(g, 2, 5, '#8d8d8d', 14, 2); }
+    if (k === 6) { px(g, 17, 2, '#f9a825', 6, 8); px(g, 0, 5, '#9e9e9e', 6, 2); }
+    if (k === 7) { px(g, 19, 3, '#ff6d00', 2, 2); px(g, 19, 7, '#ff6d00', 2, 2); }
+  });
+  function debris(c, x, y, t) {
+    const col = COLORS[c.ci % COLORS.length], cols = [col, shade(col, .55), '#9fd8ff', '#2a2a2a', '#bdbdbd'];
+    for (let k = 0, n = 3 + Math.round(t * 10); k < n; k++) { const a = rnd() * 6.28, sp = 30 + rnd() * 60; parts.push({ deb: true, x, y, vx: Math.cos(a) * sp + Math.cos(c.a) * c.v * 0.3, vy: Math.sin(a) * sp + Math.sin(c.a) * c.v * 0.3, z: 4 + rnd() * 4, vz: 20 + rnd() * 35, life: 6, max: 6, col: cols[rnd() * cols.length | 0] }); }
+  }
+  function damage(c, wx, wy, impact) {
+    if (c.wreck || c.hitCd > 0 || impact < 30 || G.phase !== 'race') return;
+    c.hitCd = 0.35;
+    const t = clamp((impact - 30) / 230, 0, 1), amount = Math.round(lerp(1000000, 7000000, t) / 100000) * 100000;
+    // dent: carve the struck edge of this car's own sprite copy, deeper for harder hits
+    if (!c.set) c.set = cloneSet(carSets[c.ci % carSets.length]);
+    const dx = wx - c.x, dy = wy - c.y, lx = dx * Math.cos(c.a) + dy * Math.sin(c.a), ly = -dx * Math.sin(c.a) + dy * Math.cos(c.a);
+    let X = clamp(lx + 10, 1, 19), Y = clamp(ly + 5.5, 1, 10); const e = [X - 1, 19 - X, Y - 1, 10 - Y], m = e.indexOf(Math.min(...e));
+    if (m === 0) X = 1; else if (m === 1) X = 19; else if (m === 2) Y = 1; else Y = 10;
+    const depth = 1 + Math.round(t * 3), R = depth + 1.6;
+    c.set.forEach((cv, k) => { if (k === 0) return; const g = cv.getContext('2d');
+      for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) { const d = Math.hypot(x + .5 - X, y + .5 - Y); if (d < depth) g.clearRect(x, y, 1, 1); else if (d < R) { g.fillStyle = 'rgba(0,0,0,.38)'; g.fillRect(x, y, 1, 1); } } });
+    debris(c, wx, wy, t);
+    c.dmg = (c.dmg || 0) + amount;
+    G.pops.push({ c, text: '견적서 -' + won(amount), t: 1.6, big: c.isMe });
+  }
+  const dmgStats = {}; window.__dmg = dmgStats;
+  function dmgBy(src, c, x, y, imp) { const before = c.dmg || 0; damage(c, x, y, imp); if ((c.dmg || 0) > before) dmgStats[src] = (dmgStats[src] || 0) + 1; }
+  function totaled(c) {
+    c.wreck = true; c.v = 0; c.kx = c.ky = 0; c.hovering = false; c.z = 0; c.set = wreckStack(COLORS[c.ci % COLORS.length]);
+    const lat = (c.x - pts[c.idx].x) * pts[c.idx].nx + (c.y - pts[c.idx].y) * pts[c.idx].ny;
+    c.tow = { s: S[c.idx] - 140, lat: clamp(lat, -LANE, LANE), phase: 'come', t: 0, a: 0, x: 0, y: 0 };
+    if (c.isMe) { G.toast = '폐차! 견인차가 오고 있어요'; G.toastT = 3; }
+  }
+  function towStep(c, dt) {
+    const T = c.tow; if (!T) return;
+    const carS = S[c.idx];
+    if (T.phase === 'come') { T.s += 150 * dt; if (T.s >= carS - 20) { T.s = carS - 20; T.phase = 'hook'; T.t = 0; } }
+    else if (T.phase === 'hook') { T.t += dt; if (T.t > 0.7) T.phase = 'drag'; }
+    else { T.s -= 60 * dt; T.t += dt; const p = posAt(T.s + 20, T.lat); c.x = p.x; c.y = p.y; c.a = p.a; c.idx = idxAt(T.s + 20); if (T.t > 4.2) c.gone = true; }
+    const p = posAt(T.s, T.lat); T.x = p.x; T.y = p.y; T.a = T.phase === 'come' ? p.a : p.a + Math.PI;
+    if (!c.gone && rnd() < 0.35) parts.push({ smoke: true, x: c.x + (rnd() - .5) * 6, y: c.y + (rnd() - .5) * 6, vx: (rnd() - .5) * 6, vy: (rnd() - .5) * 6, z: 4, vz: 14, life: 1.2, max: 1.2 });
+  }
+  // 싱크홀: opens suddenly ahead of racers; ground cars fall in
+  function spawnHole() {
+    const live = G.cars.filter(c => !c.finished && !c.wreck); if (!live.length) return;
+    const c = live[rnd() * live.length | 0], s0 = S[c.idx] + 100 + rnd() * 80; if (s0 < START_S + 60 || s0 > FINISH_S - 40) return;
+    const lane = [-LANE, 0, LANE][rnd() * 3 | 0]; if (obstacles.some(o => Math.abs(o.s - s0) < 16 && o.lane === lane) || G.holes.some(h => Math.abs(h.s - s0) < 30)) return;
+    const p = posAt(s0, lane); G.holes.push({ x: p.x, y: p.y, a: p.a, s: s0, lane, t: 0, seed: rnd() * 1000 | 0 });
+  }
+  const makeCar = (name, ci, o = {}) => ({ name, ci, isBot: !!o.bot, isMe: !!o.me, ai: o.ai ?? !o.me, skill: o.skill ?? (0.86 + rnd() * 0.12), lane: [-LANE, 0, LANE][rnd() * 3 | 0] });
+
+  // ───────────────────────── round flow ─────────────────────────
+  const INTER = 7, GRACE = 7, CAP = 45;
+  const keys = {};
+  const G = { mode: 'racer', cars: [], phase: 'inter', t: 0, raceT: 0, firstAt: null, results: null, follow: 0, queuePos: 1, toast: null, toastT: 0, pops: [], holes: [], holeT: 1.5 };
+  function setupField() {
+    seed = 1234 + (Math.random() * 1000 | 0); parts.length = 0; G.pops = []; G.holes = []; G.holeT = 1.5; G.wallHint = false;
+    G.cars = G.mode === 'racer' ? [makeCar(ME, 0, { me: true })].concat(BOT_NAMES.map((n, i) => makeCar(n, i + 1, { bot: true }))) : HUMANS.map((n, i) => makeCar(n, i, { ai: true, skill: 0.82 + rnd() * 0.16 }));
+    G.cars.slice().sort(() => rnd() - .5).forEach((c, k) => {
+      const s = START_S - 14 - Math.floor(k / 3) * 20, p = posAt(s, (k % 3 - 1) * LANE);
+      Object.assign(c, { x: p.x, y: p.y, a: p.a, v: 0, z: 0, vz: 0, kx: 0, ky: 0, boost: 1, boostT: 0, boostHeld: false, boosting: false, air: 1, airT: 0, hovering: false, spaceLock: false, botHover: 0, idx: idxAt(s), finished: false, ft: 0, bump: 0, riding: 0, wallLat: 0, flip: 0, roll: 0, hopRoll: 0, hopDir: 1, dmg: 0, hitCd: 0, set: null, wreck: false, gone: false, tow: null, fall: 0 });
+    });
+    const f = followCar(); if (f) { cam.x = f.x; cam.y = f.y; cam.a = f.a; }
+  }
+  const progOf = c => S[c.idx] - START_S;
+  function startInter(withResults) { G.finishFx = null; G.phase = 'inter'; G.t = 0; if (!withResults) G.results = null; setupField(); syncState(); }
+  function startRace() { G.phase = 'race'; G.t = 0; G.raceT = 0; G.firstAt = null; syncState(); }
+  function endRace() {
+    G.results = standings().map(c => ({ name: c.name, isBot: c.isBot, isMe: c.isMe, wreck: c.wreck, dmg: c.dmg || 0, ft: c.finished ? c.ft : null, pct: clamp(progOf(c) / RACE, 0, 1) }));
+    if (G.mode === 'spectator') G.mode = 'racer-next';
+    startInter(true);
+  }
+  const costRank = () => G.cars.slice().sort((a, b) => (b.dmg || 0) - (a.dmg || 0));
+  const standings = () => G.cars.slice().sort((a, b) => (b.finished - a.finished) || (a.finished ? a.ft - b.ft : (a.wreck - b.wreck) || progOf(b) - progOf(a)));
+
+  // ───────────────────────── driving ─────────────────────────
+  function control(c, dt) {
+    let thr = 0, steer = 0, boost = false, jump = false;
+    if (c.wreck || c.fall > 0) return { thr: 0, steer: 0, boost: false, jump: false };
+    if (c.finished) return { thr: -0.5 * Math.sign(c.v) * (Math.abs(c.v) > 5), steer: 0, boost: false, jump: false };
+    if (c.ai) {
+      const here = S[c.idx];
+      const hazards = obstacles.concat(G.holes), Wd = 120 + c.v * 0.45, latNow = (c.x - pts[c.idx].x) * pts[c.idx].nx + (c.y - pts[c.idx].y) * pts[c.idx].ny;
+      const lanes = [-LANE, 0, LANE].concat(zoneAt(here + 50) ? [-(HALF + 6), HALF + 6] : []);
+      const cost = L => { let k = Math.abs(L - c.lane) / LANE * 0.12 + (Math.abs(L) > LANE ? 0.25 : 0);
+        for (const o of hazards) { const ds = o.s - here; if (ds > -4 && ds < Wd && Math.abs(o.lane - L) < 12) k += 1 / (1 + ds / 35); }
+        for (const o of G.cars) { if (o === c || o.gone || o.flip > 0) continue; const ds = S[o.idx] - here; if (ds > 4 && ds < 70 && o.v < c.v + 10) { const ol = (o.x - pts[o.idx].x) * pts[o.idx].nx + (o.y - pts[o.idx].y) * pts[o.idx].ny; if (Math.abs(ol - L) < 12) k += (o.wreck ? 1.2 : 0.6) / (1 + ds / 30); } }
+        for (const o of overheads) { const ds = o.s - here; if (ds > -4 && ds < Wd * 0.6 && Math.abs(o.lane - L) < 12) k += 0.15 / (1 + ds / 35); }
+        return k; };
+      if ((c.laneCd = (c.laneCd || 0) - dt) <= 0) { const best = lanes.reduce((b, L) => cost(L) < cost(b) ? L : b, c.lane); if (cost(c.lane) - cost(best) > 0.05) { c.lane = best; c.laneCd = 0.12; } }
+      // a hazard right in front of where the car actually is → hop, unless traffic lights hang there
+      const lightsNear = overheads.some(o => o.s - here > -10 && o.s - here < 80 + c.v * 0.4 && Math.abs(o.lane - latNow) < 13);
+      if (!lightsNear && hazards.some(o => o.s - here > -8 && o.s - here < 30 && Math.abs(o.lane - latNow) < 13)) c.botHover = Math.max(c.botHover, 0.45);
+      if (Math.abs(c.lane) > LANE && !zoneAt(here + 40)) c.lane = Math.sign(c.lane) * LANE;
+      const look = posAt(here + 34 + c.v * 0.12, c.lane), d = angDiff(c.a, Math.atan2(look.y - c.y, look.x - c.x));
+      steer = clamp(d * 3, -1, 1); thr = Math.abs(d) > 0.7 ? 0.4 : 1;
+      const bend = Math.abs(angDiff(pts[c.idx].a, pts[idxAt(here + 90)].a)); if (c.v > MAX_SPEED * (1.05 - bend * 0.55)) thr = -0.3;
+      c.wob = (c.wob || 0) + dt; thr *= c.skill + Math.sin(c.wob * 1.7 + c.ci) * 0.04;
+      boost = c.boost >= 1 && Math.abs(d) < 0.12 && rnd() < 0.03;
+      if (rnd() < 0.0015) c.botHover = 1 + rnd() * 2;
+      c.botHover -= dt;
+      // unstick: slow for over a second → try another lane
+      c.slowT = Math.abs(c.v) < 35 && G.phase === 'race' && G.raceT > 1.5 ? (c.slowT || 0) + dt : 0;
+      if (c.slowT > 1.1) { c.lane = [-LANE, 0, LANE].filter(l => l !== c.lane)[rnd() * 2 | 0]; c.slowT = 0; c.v = Math.max(c.v, 0); }
+      if (lightsNear || overheads.some(o => o.s - here > -8 && o.s - here < 80 + c.v * 0.4 && Math.abs(o.lane - c.lane) < 12)) c.botHover = 0; // stay low under traffic lights
+      jump = c.botHover > 0 && !c.spaceLock;
+    } else if (c.isMe && G.mode === 'racer') {
+      thr = keys.ArrowUp ? 1 : keys.ArrowDown ? -0.6 : 0; steer = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
+      boost = !!keys.Control; jump = !!keys.Space;
+    }
+    return { thr, steer, boost, jump };
+  }
+  function fireworks(n) {
+    const f = pts[idxAt(FINISH_S)], cols = ['#ff5252', '#ffd54a', '#69f0ae', '#40c4ff', '#e040fb', '#ffffff'];
+    for (let b = 0; b < n; b++) {
+      const side = (rnd() * 2 - 1) * (HALF + 30), fwd = (rnd() * 2 - 1) * 60, x = f.x + f.nx * side + Math.cos(f.a) * fwd, y = f.y + f.ny * side + Math.sin(f.a) * fwd, z = 30 + rnd() * 40, col = cols[rnd() * cols.length | 0], delay = b * 0.12;
+      for (let k = 0; k < 22; k++) { const a = (k / 22) * 6.28, sp = 30 + rnd() * 25; parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6, z, vz: Math.sin(a) * sp * 0.5, life: 1.1 + delay, max: 1.1, delay, fw: col }); }
+    }
+  }
+  function spark(x, y, z) { for (let k = 0; k < 6; k++) { const a = rnd() * 6.28; parts.push({ x, y, vx: Math.cos(a) * 50, vy: Math.sin(a) * 50, z: z + 2, life: .3, max: .3, spark: true }); } }
+  function physics(c, dt, input) {
+    c.hitCd -= dt;
+    if (c.wreck) { towStep(c, dt); c.hz = 0; return; }
+    if (c.fall > 0) { c.fall -= dt; if (c.fall <= 0) { const h = c.fallHole, p = posAt(h.s - 30, h.lane); c.x = p.x; c.y = p.y; c.a = p.a; c.idx = idxAt(h.s - 30); c.v = 0; c.hitCd = 0; dmgBy('sinkhole', c, c.x - Math.cos(c.a) * 12, c.y - Math.sin(c.a) * 12, 120); } return; }
+    // hover: hold Space up to 5s, wind blows from beneath; gauge refills on the ground
+    if (!input.jump) c.spaceLock = false;
+    if (input.jump && !c.spaceLock && c.air > 0.02 && c.airT < HOVER_MAX) { if (!c.hovering) { c.hopRoll = rnd() < 0.5 ? HOP_ROLL_T : 0; c.hopDir = rnd() < 0.5 ? 1 : -1; } c.hovering = true; } else { if (c.hovering) c.spaceLock = true; c.hovering = false; }
+    // 50%: the lift-off is a somersault (visual only)
+    if (c.hopRoll > 0 && !(c.flip > 0)) { c.hopRoll -= dt; c.roll = c.hopRoll > 0 ? (1 - c.hopRoll / HOP_ROLL_T) * Math.PI * 2 * c.hopDir : 0; }
+    if (c.hovering) { c.airT += dt; c.air = clamp(c.air - dt / HOVER_MAX, 0, 1); c.z = lerp(c.z, HOVER_Z, 1 - Math.exp(-7 * dt)); c.vz = 0; if (c.airT >= HOVER_MAX || c.air <= 0) { c.hovering = false; c.spaceLock = true; } }
+    else { if (c.z > 0) { c.vz -= 110 * dt; c.z += c.vz * dt; if (c.z <= 0) { c.z = 0; c.vz = 0; } } if (c.z === 0) { c.airT = 0; c.air = clamp(c.air + dt * 0.3, 0, 1); } }
+    if (c.hovering) for (let k = 0; k < 2; k++) { const a = rnd() * 6.28; parts.push({ x: c.x, y: c.y, vx: Math.cos(a) * (25 + rnd() * 25), vy: Math.sin(a) * (25 + rnd() * 25), z: 0, life: .45, max: .45 }); }
+    // booster: one shot of BOOST_DUR, usable again BOOST_CD seconds after it ends
+    if (input.boost && !c.boostHeld && c.boost >= 1 && c.boostT <= 0) { c.boostT = BOOST_DUR; c.boost = 0; }
+    c.boostHeld = input.boost;
+    if (c.boostT > 0) { c.boostT -= dt; c.boosting = true; } else { c.boosting = false; c.boost = clamp(c.boost + dt / BOOST_CD, 0, 1); }
+    const top = (c.boosting ? BOOST_SPEED : MAX_SPEED) * (c.bump > 0 ? 0.55 : 1) * (c.onWall ? 1.1 : 1);
+    if (c.boosting) c.v += 420 * dt; else if (input.thr > 0) c.v += 210 * input.thr * dt; else if (input.thr < 0) c.v += 260 * input.thr * dt; else c.v -= 60 * dt * Math.sign(c.v);
+    if (c.v > top) c.v = lerp(c.v, top, 1 - Math.exp(-4 * dt));
+    c.v = clamp(c.v, -50, BOOST_SPEED + 10); c.bump -= dt;
+    c.a += input.steer * 3.1 * clamp(Math.abs(c.v) / 90, 0, 1) * Math.sign(c.v || 1) * dt * (c.z > 0.5 ? 0.8 : 1);
+    c.x += (Math.cos(c.a) * c.v + c.kx) * dt; c.y += (Math.sin(c.a) * c.v + c.ky) * dt;
+    const kd = Math.exp(-5 * dt); c.kx *= kd; c.ky *= kd;
+    // 가벽 (sides + end caps) — blocks on the ground and in the air
+    let near = nearest(c.x, c.y, c.idx), p = pts[near.i];
+    const lat = (c.x - p.x) * p.nx + (c.y - p.y) * p.ny, inZone = !!zoneAt(S[near.i]), inTail = tailAt(S[near.i]), lim = inZone ? HALF + FACE - 1 : HALF - 4;
+    // wall ride: touch the face to stick, steer into it to climb, reach the top → barrel-roll back onto the track
+    if (c.isMe && inZone && !G.wallHint) { G.wallHint = true; G.toast = '벽에 닿으면 벽타기 · 벽 쪽 핸들로 위로 · 꼭대기에서 공중제비'; G.toastT = 3; }
+    if (c.flip > 0) {
+      c.flip -= dt; const u = clamp(1 - c.flip / FLIP_T, 0, 1), lt = lerp(c.flipFrom, c.flipSide * LANE, u);
+      c.x += p.nx * (lt - lat); c.y += p.ny * (lt - lat); c.a = p.a; c.wallZ = 0; c.z = Math.sin(Math.PI * u) * 24; c.vz = 0; c.roll = u * Math.PI * 2 * -c.flipSide;
+      if (c.flip <= 0) { c.flip = 0; c.roll = 0; c.z = 0; for (let k = 0; k < 8; k++) { const a = rnd() * 6.28; parts.push({ x: c.x, y: c.y, vx: Math.cos(a) * 40, vy: Math.sin(a) * 40, z: 0, life: .4, max: .4 }); } }
+      c.onWall = false; c.riding = 0;
+    } else if (inZone && (c.riding || Math.abs(lat) > HALF - 4)) {
+      if (!c.riding) { c.riding = Math.sign(lat) || 1; c.wallLat = Math.max(Math.abs(lat), HALF - 3); }
+      c.wallLat = clamp(c.wallLat + input.steer * c.riding * 34 * dt, 0, HALF + FACE);
+      if (c.wallLat < HALF - 6) c.riding = 0;
+      else if (c.wallLat >= HALF + FACE - 3 && c.v > 50) { c.flip = FLIP_T; c.flipFrom = c.riding * c.wallLat; c.flipSide = c.riding; c.riding = 0; c.hovering = false; }
+      else { const tgt = c.riding * clamp(c.wallLat, HALF - 4, HALF + FACE - 3); c.x += p.nx * (tgt - lat); c.y += p.ny * (tgt - lat); c.a += angDiff(c.a, p.a) * Math.min(1, 8 * dt); }
+      c.onWall = !!c.riding; c.wallZ = c.onWall ? clamp((c.wallLat - (HALF - 4)) * 0.9, 0, 14) : 0;
+    }
+    else if (inTail && Math.abs(lat) > HALF - 4) { c.riding = 0; c.onWall = false; const sg = Math.sign(lat), over = Math.abs(lat) - (HALF - 4); c.x -= p.nx * sg * over * Math.min(1, 7 * dt); c.y -= p.ny * sg * over * Math.min(1, 7 * dt); c.wallZ = over * 0.9; }
+    else { c.riding = 0; c.onWall = false; c.wallZ = Math.max(0, (c.wallZ || 0) - 60 * dt); }
+    if (Math.abs(lat) > lim && !(inTail && Math.abs(lat) < HALF + FACE)) {
+      const sg = Math.sign(lat), over = Math.abs(lat) - lim; c.x -= p.nx * over * sg; c.y -= p.ny * over * sg;
+      const vn = ((Math.cos(c.a) * c.v + c.kx) * p.nx + (Math.sin(c.a) * c.v + c.ky) * p.ny) * sg;
+      if (vn > 0) { c.kx -= p.nx * sg * vn * 1.4; c.ky -= p.ny * sg * vn * 1.4; c.v *= 0.82; if (vn > 40) { c.bump = 0.25; spark(c.x + p.nx * sg * 5, c.y + p.ny * sg * 5, c.z); } if (vn > 70) dmgBy('wall', c, c.x + p.nx * sg * 6, c.y + p.ny * sg * 6, vn); }
+      const da = angDiff(c.a, p.a); if (Math.abs(da) < Math.PI / 2) c.a += da * 0.15;
+    }
+    for (const end of [0, N - 1]) { if (Math.abs(near.i - end) > 30) continue; const q = pts[end], along = (c.x - q.x) * Math.cos(q.a) + (c.y - q.y) * Math.sin(q.a), lim2 = end ? -5 : 5; if (end ? along > lim2 : along < lim2) { c.x -= Math.cos(q.a) * (along - lim2); c.y -= Math.sin(q.a) * (along - lim2); c.v *= -0.2; c.kx = c.ky = 0; } }
+    c.hz = Math.max(c.z, c.wallZ || 0);
+    // 방해물 — hit only when low enough
+    if (c.hz < OBS_H + 1) for (const o of obstacles) {
+      const dx = c.x - o.x, dy = c.y - o.y; if (dx * dx + dy * dy > 400) continue;
+      const along = dx * Math.cos(o.a) + dy * Math.sin(o.a), across = -dx * Math.sin(o.a) + dy * Math.cos(o.a);
+      if (Math.abs(along) < 8.5 && Math.abs(across) < 12) {
+        const sg = Math.sign(along) || -1; c.x += Math.cos(o.a) * sg * (8.5 - Math.abs(along)); c.y += Math.sin(o.a) * sg * (8.5 - Math.abs(along));
+        if (c.bump <= 0) { dmgBy('barricade', c, o.x, o.y, Math.abs(c.v)); c.v *= 0.3; c.kx += Math.cos(o.a) * sg * 60; c.ky += Math.sin(o.a) * sg * 60; c.bump = 0.6; spark(o.x, o.y, OBS_H); }
+      }
+    }
+    if (c.hz > OH_LOW && !(c.flip > 0)) for (const o of overheads) {
+      const dx = c.x - o.x, dy = c.y - o.y; if (dx * dx + dy * dy > 400) continue;
+      const along = dx * Math.cos(o.a) + dy * Math.sin(o.a), across = -dx * Math.sin(o.a) + dy * Math.cos(o.a);
+      if (Math.abs(along) < 8 && Math.abs(across) < 11) {
+        const sg = Math.sign(along) || -1; c.x += Math.cos(o.a) * sg * (8 - Math.abs(along)); c.y += Math.sin(o.a) * sg * (8 - Math.abs(along));
+        if (c.bump <= 0) { dmgBy('lights', c, o.x, o.y, Math.abs(c.v)); c.v *= 0.3; c.bump = 0.6; spark(o.x, o.y, 12); }
+        c.hovering = false; c.spaceLock = true; c.vz = -30;
+      }
+    }
+    if (c.hz < 2) for (const h of G.holes) if (h.t > 0.8 && (c.x - h.x) ** 2 + (c.y - h.y) ** 2 < 64) { c.fall = 1.1; c.fallHole = h; c.v = 0; c.kx = c.ky = 0; c.x = h.x; c.y = h.y; c.boostT = 0; break; }
+    c.idx = nearest(c.x, c.y, c.idx).i;
+    if (!c.finished && G.phase === 'race' && S[c.idx] >= FINISH_S) { c.finished = true; c.ft = G.raceT; const first = G.firstAt == null; if (first) { G.firstAt = G.raceT; syncState(); } if (c.isMe) { G.finishFx = { t: 3, time: c.ft, place: standings().filter(o => o.finished).length }; fireworks(14); } else if (first) fireworks(5); }
+  }
+  function collide() { // car–car, on the ground and in the air when heights overlap
+    const cs = G.cars;
+    for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
+      const a = cs[i], b = cs[j]; if (a.wreck || b.wreck || a.fall > 0 || b.fall > 0 || a.flip > 0 || b.flip > 0 || Math.abs((a.hz || 0) - (b.hz || 0)) > 7) continue;
+      const dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy, R = CAR_R * 2; if (d2 >= R * R || d2 === 0) continue;
+      const d = Math.sqrt(d2), nx = dx / d, ny = dy / d, push = (R - d) / 2;
+      a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
+      const rel = ((Math.cos(a.a) * a.v + a.kx) - (Math.cos(b.a) * b.v + b.kx)) * nx + ((Math.sin(a.a) * a.v + a.ky) - (Math.sin(b.a) * b.v + b.ky)) * ny;
+      if (rel > 0) { const j2 = rel * 0.9; a.kx -= nx * j2; a.ky -= ny * j2; b.kx += nx * j2; b.ky += ny * j2; a.v *= 0.93; b.v *= 0.97; if (rel > 35) spark((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); if (rel > 80) { const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; dmgBy('car', a, mx, my, rel); dmgBy('car', b, mx, my, rel); } }
+    }
+  }
+  function step(dt) {
+    G.t += dt;
+    for (let i = parts.length - 1; i >= 0; i--) { const q = parts[i]; q.life -= dt; if (q.delay > 0) { q.delay -= dt; continue; } q.x += q.vx * dt; q.y += q.vy * dt; if (q.fw) { q.z += q.vz * dt; q.vz -= 25 * dt; } if (q.deb) { q.vz -= 120 * dt; q.z += q.vz * dt; if (q.z <= 0) { q.z = 0; q.vz = Math.abs(q.vz) > 8 ? -q.vz * 0.35 : 0; const f = Math.exp(-1.6 * dt); q.vx *= f; q.vy *= f; } } if (q.smoke) { q.z += q.vz * dt; } if (q.life <= 0) parts.splice(i, 1); }
+    for (let i = G.pops.length - 1; i >= 0; i--) if ((G.pops[i].t -= dt) <= 0) G.pops.splice(i, 1);
+    if (G.finishFx) { G.finishFx.t -= dt; if (G.finishFx.t <= 0) G.finishFx = null; }
+    if (G.toast) { G.toastT -= dt; if (G.toastT <= 0) G.toast = null; }
+    if (G.phase === 'inter') {
+      if (G.t >= INTER) {
+        if (G.mode === 'racer-next') { G.mode = 'racer'; setupField(); G.toast = '대기 끝! 이번 판부터 달려요'; G.toastT = 2.5; mountTo('racer', true); }
+        startRace();
+      }
+      return;
+    }
+    G.raceT += dt;
+    for (const h of G.holes) h.t += dt;
+    if ((G.holeT -= dt) <= 0) { G.holeT = 1.0 + rnd() * 1.4; if (G.holes.length < 14) spawnHole(); }
+    for (const c of G.cars) physics(c, dt, control(c, dt));
+    collide();
+    if ((G.firstAt != null && G.raceT >= G.firstAt + GRACE) || G.raceT >= CAP) endRace();
+  }
+
+  // ───────────────────────── rendering: chase camera that turns with the car ─────────────────────────
+  let fin, canvas, ctx, tags, hud, mini, mctx, mountEl, VW = 320, VH = 180, labels = [];
+  const cam = { x: 0, y: 0, a: 0 };
+  let R = 0, cR = 1, sR = 0, AX = 160, AY = 120;
+  const toS = (x, y) => { const dx = x - cam.x, dy = y - cam.y; return [AX + dx * cR - dy * sR, AY + dx * sR + dy * cR]; };
+  function drawStack(set, x, y, a, z, roll = 0) {
+    const [sx, sy] = toS(x, y), w = set[0].width, h = set[0].height;
+    if (roll) {
+      // barrel roll: every slice rotates about the car's long axis, so the stack swings sideways and turns over
+      const n = set.length, mid = (n - 1) / 2, cr = Math.cos(roll), sr = Math.sin(roll), A = a + R, ax = -Math.sin(A), ay = Math.cos(A), sc = Math.max(0.22, Math.abs(cr)) * Math.sign(cr || 1);
+      const order = [...Array(n).keys()].sort((p, q) => (p - mid) * cr - (q - mid) * cr);
+      for (const i of order) { const hh = (i - mid) * cr, ll = (i - mid) * sr * 1.5;
+        ctx.setTransform(1, 0, 0, 1, Math.round(sx + ax * ll), Math.round(sy - z - mid - hh + ay * ll)); ctx.rotate(A); ctx.scale(1, sc); ctx.drawImage(set[i], -w / 2, -h / 2); }
+      ctx.setTransform(1, 0, 0, 1, 0, 0); return;
+    }
+    for (let i = 0; i < set.length; i++) { ctx.setTransform(1, 0, 0, 1, Math.round(sx), Math.round(sy - i - z)); ctx.rotate(a + R); ctx.drawImage(set[i], -w / 2, -h / 2); }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+  const followCar = () => G.mode === 'racer' ? G.cars.find(c => c.isMe) : G.cars[G.follow % (G.cars.length || 1)];
+  function render() {
+    labels = [];
+    const tgt = followCar();
+    if (tgt) { cam.x = lerp(cam.x, tgt.x, 0.2); cam.y = lerp(cam.y, tgt.y, 0.2); cam.a += angDiff(cam.a, tgt.a) * 0.12; }
+    R = -cam.a - Math.PI / 2; cR = Math.cos(R); sR = Math.sin(R); AX = VW / 2; AY = Math.round(VH * 0.68);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#2e7d32'; ctx.fillRect(0, 0, VW, VH);
+    ctx.setTransform(cR, sR, -sR, cR, AX - cam.x * cR + cam.y * sR, AY - cam.x * sR - cam.y * cR); ctx.drawImage(world, 0, 0); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const objs = [], rad = Math.hypot(VW, VH) * 0.75, vis = (x, y) => Math.abs(x - cam.x) < rad && Math.abs(y - cam.y) < rad;
+    for (const h of G.holes) if (vis(h.x, h.y)) { const [sx, sy] = toS(h.x, h.y), X = Math.round(sx), Y = Math.round(sy);
+      if (h.t < 0.8) { if ((h.t * 10 | 0) % 2 === 0) { ctx.fillStyle = '#1b1b1b'; for (let k = 0; k < 14; k++) { const a = (k / 14) * 6.28 + h.seed, r = 2 + (k * 37 % 7); ctx.fillRect(X + Math.round(Math.cos(a) * r), Y + Math.round(Math.sin(a) * r * .8), 1, 1); } } }
+      else { const r = Math.min(9, 4 + (h.t - 0.8) * 30); ctx.fillStyle = '#6d4c41'; ctx.beginPath(); ctx.ellipse(X, Y, r + 1.5, (r + 1.5) * .85, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#120d0a'; ctx.beginPath(); ctx.ellipse(X, Y, r, r * .85, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#2b1d16'; ctx.fillRect(X - Math.round(r * .6), Y - Math.round(r * .5), Math.round(r * 1.2), 1); } }
+    for (const q of parts) if ((q.deb || q.smoke) && vis(q.x, q.y)) { const [sx, sy] = toS(q.x, q.y), fade = Math.min(1, q.life); ctx.globalAlpha = q.smoke ? 0.5 * (q.life / q.max) : fade;
+      if (q.smoke) { ctx.fillStyle = '#9e9e9e'; ctx.fillRect(Math.round(sx), Math.round(sy - q.z), 2, 2); }
+      else { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(Math.round(sx), Math.round(sy), 2, 1); ctx.fillStyle = q.col; const roll = Math.floor((q.x + q.y) / 2) % 2; ctx.fillRect(Math.round(sx), Math.round(sy - q.z), roll ? 2 : 1, roll ? 1 : 2); }
+      ctx.globalAlpha = 1; }
+    const push = (x, y, draw) => { const [, sy] = toS(x, y); if (sy > -40 && sy < VH + 40) objs.push({ sy, draw }); };
+    for (const p of props) if (vis(p.x, p.y)) push(p.x, p.y, () => drawStack(p.set, p.x, p.y, p.a, 0));
+    for (const w of walls) if (vis(w.x, w.y)) push(w.x, w.y, () => { const [sx, sy] = toS(w.x, w.y), H = w.tall ? 18 : WALL_H; for (let k = 0; k < H; k++) { ctx.fillStyle = w.tall ? (k === H - 1 ? '#e3f2fd' : (Math.floor(k / 3) + w.red) % 2 ? '#1e63b8' : '#1a4f94') : (k === H - 1 ? (w.red ? '#ff5a52' : '#fff') : (w.red ? '#c62828' : '#d9d9d9')); ctx.fillRect(Math.round(sx) - 2, Math.round(sy) - 2 - k, 4, 4); } });
+    for (const o of obstacles) if (vis(o.x, o.y)) push(o.x, o.y, () => drawStack(obsSet, o.x, o.y, o.a, 0));
+    for (const o of gantries) if (vis(o.x, o.y)) push(o.x, o.y, () => drawStack(o.set, o.x, o.y, o.a, 0));
+    for (const q of parts) if (!q.deb && !q.smoke && vis(q.x, q.y) && !(q.delay > 0)) { const [sx, sy] = toS(q.x, q.y), t = q.life / q.max; if (q.fw) { ctx.fillStyle = t > .35 ? q.fw : 'rgba(255,255,255,.6)'; ctx.fillRect(Math.round(sx), Math.round(sy - q.z), 2, 2); continue; } ctx.fillStyle = q.spark ? (t > .5 ? '#fff59d' : '#ffb74d') : (t > .5 ? 'rgba(225,245,255,.9)' : 'rgba(180,220,255,.6)'); ctx.fillRect(Math.round(sx), Math.round(sy - q.z), q.spark ? 1 : 2, 1); }
+    for (const c of G.cars) if (c.tow && vis(c.tow.x, c.tow.y)) push(c.tow.x, c.tow.y, () => { drawStack(towSet, c.tow.x, c.tow.y, c.tow.a, 0); if ((performance.now() / 250 | 0) % 2) { const [lx, ly] = toS(c.tow.x, c.tow.y); ctx.fillStyle = '#ffab00'; ctx.fillRect(Math.round(lx) - 1, Math.round(ly) - 10, 2, 2); } });
+    for (const c of G.cars) if (!c.gone && vis(c.x, c.y)) push(c.x, c.y, () => {
+      const [bx, by] = toS(c.x, c.y);
+      const Z = c.hz || c.z;
+      ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(Math.round(bx), Math.round(by + 1), 10 - Math.min(c.z, 12) * .25, 6 - Math.min(c.z, 12) * .15, 0, 0, Math.PI * 2); ctx.fill();
+      if (c.z > 1) for (let h = 1; h < c.z; h += 2) { const jit = ((h * 7 + (performance.now() / 40 | 0)) % 5) - 2; ctx.fillStyle = h % 4 ? 'rgba(200,235,255,.75)' : 'rgba(255,255,255,.9)'; ctx.fillRect(Math.round(bx) + jit - 3, Math.round(by) - h, 1, 1); ctx.fillRect(Math.round(bx) - jit + 3, Math.round(by) - h, 1, 1); ctx.fillRect(Math.round(bx) + (jit >> 1), Math.round(by) - h - 1, 1, 1); }
+      if (c.fall > 0) ctx.globalAlpha = c.fall / 1.1;
+      drawStack(c.set || carSets[c.ci % carSets.length], c.x, c.y, c.a, c.fall > 0 ? -(1.1 - c.fall) * 10 : Z, c.roll || 0);
+      ctx.globalAlpha = 1;
+      if (c.wreck) labels.push({ c, x: Math.round(bx), y: Math.round(by - 9), wreck: true });
+      if (c.boosting && G.phase === 'race') for (let k = 0; k < 3; k++) { const [fx, fy] = toS(c.x - Math.cos(c.a) * (12 + k * 3 + rnd() * 2), c.y - Math.sin(c.a) * (12 + k * 3)); ctx.fillStyle = k % 2 ? '#ffd54a' : '#ff7043'; ctx.fillRect(Math.round(fx), Math.round(fy - 2 - Z), 2, 2); }
+      if (c.isMe || c === tgt) { const lx = Math.round(bx), ly = Math.round(by - 14 - Z); ctx.fillStyle = '#ffd54a'; ctx.fillRect(lx - 2, ly - 4, 5, 1); ctx.fillRect(lx - 1, ly - 3, 3, 1); ctx.fillRect(lx, ly - 2, 1, 1); labels.push({ c, x: lx, y: ly - 5 }); }
+    });
+    objs.sort((a, b) => a.sy - b.sy).forEach(o => o.draw());
+    drawMini(tgt);
+  }
+  // minimap: whole course, start → finish
+  let miniBase = null;
+  function drawMini(tgt) {
+    if (!mini) return;
+    const Wm = mini.width, Hm = mini.height, sc = Math.min(Wm / WW, Hm / WH) * 0.92, ox = (Wm - WW * sc) / 2, oy = (Hm - WH * sc) / 2;
+    if (!miniBase) {
+      miniBase = document.createElement('canvas'); miniBase.width = Wm; miniBase.height = Hm; const g = miniBase.getContext('2d');
+      g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 4; g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(ox + p.x * sc, oy + p.y * sc) : g.moveTo(ox + p.x * sc, oy + p.y * sc)); g.stroke();
+      const mark = (s, col) => { const p = pts[idxAt(s)]; g.fillStyle = col; g.fillRect(ox + p.x * sc - 3, oy + p.y * sc - 3, 6, 6); };
+      mark(START_S, '#43a047'); mark(FINISH_S, '#fafafa');
+    }
+    mctx.clearRect(0, 0, Wm, Hm); mctx.drawImage(miniBase, 0, 0);
+    for (const c of G.cars) { mctx.fillStyle = COLORS[c.ci % COLORS.length]; const r = c === tgt ? 3.5 : 2; mctx.beginPath(); mctx.arc(ox + c.x * sc, oy + c.y * sc, r, 0, 7); mctx.fill(); if (c === tgt) { mctx.strokeStyle = '#ffd54a'; mctx.lineWidth = 1.5; mctx.stroke(); } }
+  }
+
+  // ───────────────────────── HUD ─────────────────────────
+  const fmt = t => `${String(Math.floor(Math.max(0, t) / 60)).padStart(2, '0')}:${(Math.max(0, t) % 60).toFixed(1).padStart(4, '0')}`;
+  const botBadge = '<span class="bot">봇</span>';
+  function hudHTML() {
+    const spect = G.mode !== 'racer', st = standings(), me = G.cars.find(c => c.isMe), tgt = followCar(), leader = st[0];
+    let h = '';
+    if (!(G.phase === 'inter' && G.results)) {
+      // compact tower: top 3, then the focused car with its neighbours
+      const focus = Math.max(0, st.indexOf(spect ? tgt : me)), show = new Set([0, 1, 2, focus - 1, focus, focus + 1].filter(i => i >= 0 && i < st.length));
+      let prev = -1;
+      const rows = st.map((c, i) => {
+        if (!show.has(i)) return '';
+        const sep = prev >= 0 && i - prev > 1 ? '<li class="sep"><span></span><span></span><span class="nm">⋯</span><span></span></li>' : ''; prev = i;
+        let gap = '';
+        if (c.wreck) gap = '폐차'; else if (c.finished) gap = i === 0 ? c.ft.toFixed(1) + 's' : '+' + (c.ft - leader.ft).toFixed(1);
+        else if (G.phase === 'race') gap = i === 0 ? `${Math.round(clamp(progOf(c) / RACE, 0, 1) * 100)}%` : `-${Math.max(0, Math.round((leader.finished ? RACE : progOf(leader)) - progOf(c)))}m`;
+        return sep + `<li class="${c.isMe ? 'me' : ''} ${spect && c === tgt ? 'follow' : ''}" data-car="${G.cars.indexOf(c)}"><span class="pos mono">${i + 1}</span><span class="chip" style="background:${COLORS[c.ci % COLORS.length]}"></span><span class="nm">${c.isMe ? ME + ' (나)' : c.name}${c.isBot ? botBadge : ''}</span><span class="gap mono">${gap}</span></li>`;
+      }).join('');
+      h += `<div class="panel tower" data-component="new:TimingTower"><h3><span>순위</span><span class="mono">${G.cars.length}대</span></h3><ol>${rows}</ol></div>`;
+    }
+    if (G.phase === 'race') {
+      const closing = G.firstAt != null;
+      h += `<div class="panel timer ${closing ? 'closing' : ''}" data-component="new:RaceTimer"><div class="t mono">${fmt(G.raceT)}</div><div class="sub">${closing ? `1등 도착 · 종료까지 ${Math.ceil(G.firstAt + GRACE - G.raceT)}초` : '출발선 → 결승선 · 싱크홀 · 신호등 주의'}</div></div>`;
+    }
+    if (!spect && me && G.phase === 'race') {
+      h += `<div class="panel place"><div class="lbl">${me.finished ? '도착!' : '도착 순위'}</div><div class="big mono">${st.indexOf(me) + 1}<small>/${G.cars.length}</small></div><div class="repair mono">견적 <b>${costRank().indexOf(me) + 1}위</b> · ${me.dmg ? '-' + won(me.dmg) : '0원'}</div></div>`;
+      h += `<div class="panel bottom" data-component="new:ControlBar"><span class="keys"><kbd>↑</kbd> 앞으로 <kbd>←</kbd><kbd>→</kbd> 핸들 <kbd>↓</kbd> 브레이크</span><span class="keys"><kbd>Ctrl</kbd> 부스터 ${me.boosting ? '<b class="ready">가속 중</b>' : me.boost >= 1 ? '<b class="ready">준비</b>' : `<span class="mono">${Math.ceil((1 - me.boost) * BOOST_CD)}초</span>`}</span><div class="boost ${me.boosting ? 'on' : ''}"><i style="width:${(me.boosting ? me.boostT / BOOST_DUR : me.boost) * 100}%"></i></div><span class="keys"><kbd>Space</kbd> 꾹 공중 부양 (최대 5초)</span><div class="boost air ${me.hovering ? 'on' : ''}"><i style="width:${me.air * 100}%"></i></div></div>`;
+    }
+    if (spect && tgt) {
+      h += `<div class="panel place"><div class="lbl">관전 중</div><div style="font-weight:700;font-size:1.15em">${tgt.name}</div><div class="repair mono">견적 ${costRank().indexOf(tgt) + 1}위 · ${tgt.dmg ? '-' + won(tgt.dmg) : '0원'}</div></div>`;
+      if (G.phase === 'race') h += `<div class="panel queue-banner" data-component="new:QueueBanner"><div>대기열 <strong>${G.queuePos}번째</strong> · 이번 판이 끝나면 다음 판에 참가해요</div><div class="keys"><kbd>←</kbd><kbd>→</kbd> 또는 순위표를 눌러 다른 차 따라가기</div></div>`;
+    }
+    if (G.phase === 'inter') {
+      const left = Math.ceil(INTER - G.t);
+      if (G.results) {
+        const row = (r, i, val) => `<tr class="${r.isMe ? 'me' : ''}"><td class="pos mono ${i === 0 ? 'p1' : ''}">${i + 1}</td><td>${r.isMe ? ME + ' (나)' : r.name}${r.isBot ? botBadge : ''}</td><td class="r mono">${val}</td></tr>`;
+        const arrive = G.results.map((r, i) => row(r, i, r.ft != null ? r.ft.toFixed(2) + '초' : '미완주 · ' + Math.round(r.pct * 100) + '%')).join('');
+        const cost = G.results.slice().sort((a, b) => b.dmg - a.dmg).map((r, i) => row(r, i, r.dmg ? '<span class="cost">-' + won(r.dmg) + '</span>' : '0원')).join('');
+        h += `<div class="panel results two" data-component="Card"><header><h2>이번 판 순위</h2><span class="next">${G.mode === 'racer-next' ? '다음 판 참가까지' : '다음 판까지'}<b class="mono">${left}</b></span></header><div class="cols"><div class="col"><h3>🏁 도착 순위</h3><div class="scroll"><table>${arrive}</table></div></div><div class="col"><h3>💸 견적서 순위</h3><div class="scroll"><table>${cost}</table></div></div></div></div>`;
+      } else { h += `<div class="count"><b class="mono">${left}</b><div class="cap">${G.mode === 'racer' ? '곧 출발해요 · 출발선에 정렬 중' : '다음 판 준비 중'}</div></div>`;
+        if (G.mode === 'racer') h += `<div class="keys panel" data-component="new:KeyGuide"><div class="kt">조작법</div><ul>` +
+          `<li><span class="kk"><kbd>↑</kbd><kbd>↓</kbd></span>가속 · 브레이크</li>` +
+          `<li><span class="kk"><kbd>←</kbd><kbd>→</kbd></span>핸들</li>` +
+          `<li><span class="kk"><kbd>Ctrl</kbd></span>부스터 (한 번 쓰면 3초 쉬기)</li>` +
+          `<li><span class="kk"><kbd>Space</kbd></span>꾹 눌러 공중 부양 (최대 5초)</li>` +
+          `<li><span class="kk"><kbd>←</kbd>/<kbd>→</kbd></span>파란 벽 쪽으로 · 벽타기</li></ul></div>`; }
+    }
+    if (G.phase === 'race' && G.raceT < 0.9) h += `<div class="count"><b class="mono go">GO!</b></div>`;
+    if (G.toast) h += `<div class="panel toast">${G.toast}</div>`;
+    return h;
+  }
+  let hudTick = 0;
+  function updateHud(dt) {
+    const popHTML = G.pops.filter(p => !p.c.gone).map(p => { const [x, y] = toS(p.c.x, p.c.y); return `<div class="pop ${p.big ? 'big' : ''}" style="left:${x / VW * 100}%;top:${(y - 22 - (1.6 - p.t) * 10) / VH * 100}%;opacity:${Math.min(1, p.t * 2)}">${p.text}</div>`; }).join('');
+    tags.innerHTML = labels.map(l => l.wreck ? `<div class="tag wreck" style="left:${l.x / VW * 100}%;top:${l.y / VH * 100}%">폐차</div>` : `<div class="tag ${l.c.isMe ? 'me' : ''}" style="left:${l.x / VW * 100}%;top:${l.y / VH * 100}%">${l.c.isMe ? '나' : l.c.name}</div>`).join('') + popHTML;
+    const wantFin = G.finishFx && G.phase === 'race';
+    if (wantFin && !fin.firstChild) fin.innerHTML = `<div class="finish" data-component="new:FinishBanner"><b>FINISH!</b><div class="rec mono">${G.finishFx.time.toFixed(2)}초 · ${G.finishFx.place}위</div></div>`;
+    else if (!wantFin && fin.firstChild) fin.innerHTML = '';
+    hudTick -= dt; if (hudTick > 0) return; hudTick = 0.08; hud.innerHTML = hudHTML();
+  }
+
+  // ───────────────────────── mounting / presets ─────────────────────────
+  let suppress = false;
+  function mountTo(screen, keepState) {
+    mountEl = document.getElementById('mount-' + (screen === 'spectator' ? 'spectator' : 'racer'));
+    if (!canvas) {
+      canvas = document.createElement('canvas'); ctx = canvas.getContext('2d');
+      tags = document.createElement('div'); tags.className = 'hud'; fin = document.createElement('div'); fin.className = 'hud';
+      hud = document.createElement('div'); hud.className = 'hud'; hud.addEventListener('click', e => { const li = e.target.closest('li[data-car]'); if (li && G.mode !== 'racer') G.follow = +li.dataset.car; });
+      mini = document.createElement('canvas'); mini.className = 'minimap panel'; mini.width = 150; mini.height = 112; mctx = mini.getContext('2d'); mini.setAttribute('data-component', 'new:MiniMap');
+    }
+    mountEl.append(canvas, tags, mini, hud, fin); resize();
+    if (!keepState) { G.mode = screen === 'spectator' ? 'spectator' : 'racer'; G.follow = 0; startInter(false); }
+    else if (screen === 'racer' && prototypeShell.getScreen() !== 'racer') { suppress = true; prototypeShell.showScreen('racer'); suppress = false; }
+  }
+  function resize() { if (!mountEl) return; const r = mountEl.getBoundingClientRect(); VH = Math.round(VW * (r.height / r.width)) || 180; canvas.width = VW; canvas.height = VH; ctx.imageSmoothingEnabled = false; }
+  addEventListener('resize', resize);
+  function syncState() {
+    if (!window.prototypeShell || !prototypeShell.getScreen()) return;
+    const want = G.phase === 'inter' ? (G.results ? '순위' : (G.mode === 'racer' ? '카운트다운' : 'Default')) : (G.firstAt != null && G.mode === 'racer' ? '레이스 막판' : 'Default');
+    const declared = (document.querySelector(`[data-screen="${prototypeShell.getScreen()}"]`).dataset.states || '').split(',');
+    suppress = true; prototypeShell.setState(declared.includes(want) ? want : 'Default'); suppress = false;
+  }
+  function fastForward(until) { const me = G.cars.find(c => c.isMe); if (me) me.ai = true; for (let k = 0; k < 4000 && !until(); k++) { step(1 / 60); render(); } if (me) me.ai = false; }
+  function applyPreset(name) {
+    G.mode = prototypeShell.getScreen() === 'spectator' ? 'spectator' : 'racer'; startInter(false);
+    if (name === 'Default' || name === '카운트다운') return;
+    G.t = INTER; step(0);
+    if (name === '레이스 막판') fastForward(() => G.firstAt != null && G.raceT > G.firstAt + 1.2);
+    if (name === '순위') { fastForward(() => G.phase === 'inter'); G.t = 1.2; }
+    syncState();
+  }
+  document.getElementById('sh-state').addEventListener('change', e => { if (!suppress) applyPreset(e.target.value); });
+  const onScreen = () => { if (!suppress) mountTo(prototypeShell.getScreen(), false); };
+  document.getElementById('sh-screen').addEventListener('change', onScreen);
+  addEventListener('hashchange', onScreen);
+
+  // game keys take precedence over the shell's arrow-key screen navigation
+  addEventListener('keydown', e => {
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const k = e.key === ' ' ? 'Space' : e.key;
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Control', 'Space'].includes(k) || e.ctrlKey) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (G.mode !== 'racer' && !keys[k] && (k === 'ArrowLeft' || k === 'ArrowRight')) G.follow = (G.follow + (k === 'ArrowRight' ? 1 : G.cars.length - 1)) % G.cars.length;
+      keys[k] = true; if (e.ctrlKey) keys.Control = true;
+    }
+  }, true);
+  addEventListener('keyup', e => { const k = e.key === ' ' ? 'Space' : e.key; keys[k] = false; if (k === 'Control' || !e.ctrlKey) keys.Control = false; }, true);
+  addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+  let last = performance.now();
+  function frame(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now; if (canvas) { step(dt); render(); updateHud(dt); } requestAnimationFrame(frame); }
+  window.__game = G; window.__course = { RACE, MAX_SPEED };
+  setTimeout(() => { mountTo(prototypeShell.getScreen(), false); requestAnimationFrame(frame); }, 0);
+})();
+</script>

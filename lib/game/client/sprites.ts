@@ -69,31 +69,30 @@ export function dent(set: Stack, lx: number, ly: number, t: number) {
   });
 }
 
-function houseStack(roof: string): Stack {
-  const W = 30, H = 24, wallC = "#f1e4c8", wallD = "#d8c6a3";
-  return stack(W + 2, H + 2, 18, (g, k) => {
-    if (k < 9) {
-      px(g, 1, 1, wallD, W, H); px(g, 2, 2, wallC, W - 2, H - 2);
-      if (k >= 3 && k <= 6) { [6, 20].forEach((x) => { px(g, x, H, "#5aa8d8", 4, 1); px(g, x, 1, "#5aa8d8", 4, 1); }); px(g, W, 8, "#5aa8d8", 1, 4); px(g, 1, 12, "#5aa8d8", 1, 4); }
-      if (k < 7) px(g, 13, H, "#8d5a2b", 4, 1);
-    } else {
-      const r = k - 9, inset = Math.round(r * 1.45);
-      if (inset * 2 >= H + 2) return;
-      px(g, 0, inset, shade(roof, 0.75), W + 2, H + 2 - inset * 2); px(g, 1, inset + 1, roof, W, H - inset * 2);
-      if (r % 2) px(g, 0, inset, shade(roof, 1.15), W + 2, 1);
-      if (k >= 13 && k <= 16) px(g, 22, 4, "#9e6b4a", 3, 3);
+/** Mars habitat: a white dome with a window ring and a colored hatch */
+function domeStack(accent: string): Stack {
+  const R = 13, L = 8;
+  return stack(R * 2 + 2, R * 2 + 2, L, (g, k) => {
+    const r = R * Math.sqrt(Math.max(0, 1 - (k / L) ** 2));
+    for (let y = 0; y < R * 2 + 2; y++) for (let x = 0; x < R * 2 + 2; x++) {
+      const d = Math.hypot(x + 0.5 - R - 1, y + 0.5 - R - 1);
+      if (d >= r) continue;
+      let c = d > r - 1.2 ? "#b9bec6" : k % 3 === 0 ? "#dfe3e8" : "#f2f4f7";
+      if (k >= 2 && k <= 3 && d > r - 1.5 && Math.floor(Math.atan2(y - R, x - R) * 3) % 2 === 0) c = "#5aa8d8";
+      if (k < 3 && x > R + 6 && Math.abs(y - R - 1) < 3) c = accent;
+      px(g, x, y, c);
     }
   });
 }
 
-function treeStack(rnd: Rng): Stack {
-  const lean = [rnd() * 2 - 1, rnd() * 2 - 1];
-  return stack(22, 22, 16, (g, k) => {
-    if (k < 4) return px(g, 9, 9, k < 2 ? "#5d4037" : "#6d4c41", 4, 4);
-    const t = (k - 3) / 13, r = 10 * Math.sin(Math.PI * clamp(t * 0.95 + 0.05, 0, 1)), cx = 11 + lean[0] * t * 1.5, cy = 11 + lean[1] * t * 1.5;
+/** Mars boulder: a lumpy red rock that narrows toward the top */
+function rockStack(rnd: Rng): Stack {
+  const lean = [rnd() * 2 - 1, rnd() * 2 - 1], h = 7 + ((rnd() * 6) | 0), wide = 0.7 + rnd() * 0.3;
+  return stack(22, 22, h, (g, k) => {
+    const t = k / h, r = 10 * wide * Math.sqrt(Math.max(0, 1 - t * t * 0.85)), cx = 11 + lean[0] * t * 2, cy = 11 + lean[1] * t * 2;
     for (let y = 0; y < 22; y++) for (let x = 0; x < 22; x++) {
-      const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
-      if (d < r - rnd() * 1.3) px(g, x, y, d > r - 1.6 ? "#2e7d32" : rnd() < 0.18 ? "#66bb6a" : t > 0.6 ? "#4caf50" : "#388e3c");
+      const d = Math.hypot((x + 0.5 - cx) * 1.15, y + 0.5 - cy);
+      if (d < r - rnd() * 1.6) px(g, x, y, d > r - 1.6 ? "#6e2a14" : rnd() < 0.15 ? "#c76a43" : t > 0.6 ? "#a8492a" : "#8c3b20");
     }
   });
 }
@@ -156,11 +155,17 @@ export function buildScenery(): Scenery {
   const rnd = makeRng(7);
   const world = canvas(WW, WH);
   const g = world.getContext("2d")!;
-  for (let y = 0; y < WH; y += 16) for (let x = 0; x < WW; x += 16) { g.fillStyle = ((x + y) / 16) % 2 ? "#4caf50" : "#43a047"; g.fillRect(x, y, 16, 16); }
-  for (let k = 0; k < 14000; k++) { g.fillStyle = rnd() < 0.5 ? "#3b8f3f" : "#5cbf60"; g.fillRect((rnd() * WW) | 0, (rnd() * WH) | 0, 1, 1 + (rnd() < 0.4 ? 1 : 0)); }
-  g.fillStyle = "#4b4d55";
+  // Mars ground: rust dust with darker patches and craters
+  for (let y = 0; y < WH; y += 16) for (let x = 0; x < WW; x += 16) { g.fillStyle = ((x + y) / 16) % 2 ? "#c2552c" : "#b94d26"; g.fillRect(x, y, 16, 16); }
+  for (let k = 0; k < 60; k++) {
+    const x = rnd() * WW, y = rnd() * WH, r = 6 + rnd() * 22;
+    g.fillStyle = "rgba(90,30,10,.28)"; g.beginPath(); g.ellipse(x, y, r, r * 0.85, 0, 0, 7); g.fill();
+    g.fillStyle = "rgba(240,150,100,.22)"; g.beginPath(); g.ellipse(x + r * 0.15, y + r * 0.2, r * 0.8, r * 0.65, 0, 0, 7); g.fill();
+  }
+  for (let k = 0; k < 14000; k++) { g.fillStyle = rnd() < 0.5 ? "#9e3f1d" : "#d9703f"; g.fillRect((rnd() * WW) | 0, (rnd() * WH) | 0, 1, 1 + (rnd() < 0.4 ? 1 : 0)); }
+  g.fillStyle = "#4a4247";
   pts.forEach((p) => { g.beginPath(); g.arc(p.x, p.y, HALF, 0, Math.PI * 2); g.fill(); });
-  for (let k = 0; k < 9000; k++) { const p = pts[(rnd() * N) | 0], l = (rnd() * 2 - 1) * (HALF - 2); g.fillStyle = rnd() < 0.5 ? "#555760" : "#43454c"; g.fillRect((p.x + p.nx * l) | 0, (p.y + p.ny * l) | 0, 1, 1); }
+  for (let k = 0; k < 9000; k++) { const p = pts[(rnd() * N) | 0], l = (rnd() * 2 - 1) * (HALF - 2); g.fillStyle = rnd() < 0.5 ? "#564c51" : "#3f383c"; g.fillRect((p.x + p.nx * l) | 0, (p.y + p.ny * l) | 0, 1, 1); }
   pts.forEach((p, i) => {
     if (!zoneAt(S[i])) return;
     for (const side of [-1, 1]) for (let l = HALF - 2; l <= HALF + FACE; l += 1) {
@@ -188,8 +193,8 @@ export function buildScenery(): Scenery {
   for (let k = 0; k < 21; k++) { const p = posAt(START_S - 14 - Math.floor(k / 3) * 20, ((k % 3) - 1) * LANE); g.fillStyle = "rgba(255,255,255,.55)"; g.fillRect((p.x - 6) | 0, p.y | 0, 12, 1); }
 
   const props: Prop[] = [];
-  const houseSets = ["#e53935", "#d84315", "#c62828", "#1e88e5", "#6d4c41"].map(houseStack);
-  const treeSets = Array.from({ length: 6 }, () => treeStack(rnd));
+  const houseSets = ["#e53935", "#ff8f00", "#1e88e5", "#43a047", "#8e24aa"].map(domeStack);
+  const treeSets = Array.from({ length: 6 }, () => rockStack(rnd));
   const isHouseOf = new Set<Prop>();
   for (let tries = 0; props.length < 110 && tries < 6000; tries++) {
     const isHouse = rnd() < 0.3, x = 30 + rnd() * (WW - 60), y = 30 + rnd() * (WH - 60);

@@ -113,6 +113,39 @@ export const makeObstacleStack = () =>
     if (k === OBS_H - 1) { px(g, 1, 1, "#ffd54a", 5, 1); px(g, 1, 16, "#ffd54a", 5, 1); }
   });
 
+/** parked sedan facing +x, 22×12, 7 layers */
+export function sedanStack(col: string): Stack {
+  const dark = shade(col, 0.6), lite = shade(col, 1.2);
+  return stack(22, 12, 7, (g, k) => {
+    if (k === 0) { px(g, 2, 1, "#151515", 18, 10); [3, 16].forEach((x) => { px(g, x, 0, "#1c1c1c", 4, 1); px(g, x, 11, "#1c1c1c", 4, 1); }); }
+    if (k === 1 || k === 2) { px(g, 1, 1, dark, 20, 10); px(g, 21, 2, "#ffe9a6", 1, 2); px(g, 21, 8, "#ffe9a6", 1, 2); px(g, 0, 2, "#c62828", 1, 2); px(g, 0, 8, "#c62828", 1, 2); }
+    if (k === 3) { px(g, 1, 1, col, 20, 10); px(g, 2, 1, lite, 18, 1); }
+    if (k === 4 || k === 5) { px(g, 5, 2, "#2b3440", 12, 8); px(g, 7, 2, col, 8, 8); px(g, 15, 2, "#9fd8ff", 2, 8); px(g, 5, 2, "#7fb0d0", 2, 8); }
+    if (k === 6) px(g, 7, 2, lite, 8, 8);
+  });
+}
+
+/** parked motorcycle facing +x, 14×5, 6 layers */
+export function motoStack(col: string): Stack {
+  return stack(14, 5, 6, (g, k) => {
+    if (k <= 2) { px(g, 0, 1, "#111", 4, 3); px(g, 10, 1, "#111", 4, 3); if (k === 1) { px(g, 1, 2, "#888", 2, 1); px(g, 11, 2, "#888", 2, 1); } }
+    if (k === 2) px(g, 4, 1, "#555", 6, 3);
+    if (k === 3) { px(g, 3, 1, col, 8, 3); px(g, 12, 2, "#ffe9a6", 1, 1); }
+    if (k === 4) { px(g, 3, 1, "#1b1b1b", 4, 3); px(g, 7, 1, shade(col, 1.2), 3, 3); px(g, 10, 0, "#777", 1, 5); }
+    if (k === 5) px(g, 10, 0, "#333", 1, 5);
+  });
+}
+
+/** parked bicycle facing +x, 13×4, 5 layers */
+export function bikeStack(col: string): Stack {
+  return stack(13, 4, 5, (g, k) => {
+    if (k <= 2) { const ring = k === 1 ? 0 : 1; px(g, ring, 1, "#222", 4 - ring * 2, 2); px(g, 9 + ring, 1, "#222", 4 - ring * 2, 2); }
+    if (k === 2) px(g, 3, 1, col, 7, 2);
+    if (k === 3) { px(g, 4, 1, col, 6, 2); px(g, 3, 1, "#1b1b1b", 2, 2); }
+    if (k === 4) { px(g, 3, 1, "#1b1b1b", 2, 2); px(g, 10, 0, "#666", 1, 4); }
+  });
+}
+
 /** traffic-light gantry; lights hang over the lanes set in mask */
 export function gantryStack(mask: number): Stack {
   const W = 8, H = HALF * 2 + 8, mid = H / 2;

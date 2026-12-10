@@ -1,5 +1,6 @@
 import { HALF, LANE, S, idxAt, latOf, posAt, pts, zoneAt } from "./course";
 import { angDiff, clamp } from "./math";
+import { OBSTACLE_SIZE } from "./obstacles";
 import { MAX_SPEED, type Car, type Input, type World } from "./physics";
 
 export interface BotBrain {
@@ -54,14 +55,17 @@ export function botInput(c: Car, b: BotBrain, dt: number, world: World, others: 
   if (c.finished) return { thr: -0.5 * Math.sign(c.v) * (Math.abs(c.v) > 5 ? 1 : 0), steer: 0, boost: false, jump: false };
   const { obstacles, overheads } = world.layout;
   const here = S[c.idx];
-  const hazards: { s: number; lane: number }[] = [...obstacles, ...world.holes];
+  const hazards: { s: number; lane: number; back: number }[] = [
+    ...obstacles.map((o) => ({ s: o.s, lane: o.lane, back: !o.kind || o.kind === "barricade" ? 4 : OBSTACLE_SIZE[o.kind].along })),
+    ...world.holes.map((h) => ({ s: h.s, lane: h.lane, back: 4 })),
+  ];
   const Wd = 120 + c.v * 0.45, latNow = latOf(c.x, c.y, c.idx);
   const lanes = [-LANE, 0, LANE].concat(zoneAt(here + 50) ? [-(HALF + 6), HALF + 6] : []);
   const cost = (L: number) => {
     let k = (Math.abs(L - b.lane) / LANE) * 0.12 + (Math.abs(L) > LANE ? 0.25 : 0);
     for (const o of hazards) {
       const ds = o.s - here;
-      if (ds > -4 && ds < Wd && Math.abs(o.lane - L) < (Math.abs(L) > LANE ? 18 : 12)) k += 1 / (1 + ds / 35);
+      if (ds > -o.back && ds < Wd && Math.abs(o.lane - L) < (Math.abs(L) > LANE ? 18 : 12)) k += 1 / (1 + ds / 35);
     }
     for (const o of others) {
       if (o.flip > 0) continue;

@@ -141,6 +141,28 @@ describe("벽타기", () => {
 });
 
 describe("방해물 배치", () => {
+  test("땅 방해물의 60%는 일반 자동차·오토바이·자전거이고, 위치와 빈 차선은 그대로다", () => {
+    for (const seed of [1, 42, 1234, 98765]) {
+      const { obstacles } = buildLayout(seed);
+      const vehicles = obstacles.filter((o) => o.kind !== "barricade");
+      expect(vehicles.length).toBe(Math.round(obstacles.length * 0.6));
+      expect(new Set(vehicles.map((o) => o.kind))).toEqual(new Set(["car", "moto", "bike"]));
+    }
+  });
+
+  test("일반 자동차에도 땅에서는 부딪히고, 공중 부양 중에는 위로 지나간다", () => {
+    const s = PLAIN_S + 60, p = posAt(s, 0);
+    const layout = { ...emptyLayout(), obstacles: [{ x: p.x, y: p.y, a: p.a, s, lane: 0, kind: "car" as const }] };
+    const ground = carAt(PLAIN_S);
+    ground.v = 120;
+    run(ground, 1, go(), world(layout));
+    expect(ground.dmg).toBeGreaterThan(0);
+    const air = carAt(PLAIN_S);
+    air.v = 120;
+    run(air, 1, go({ jump: true }), world(layout));
+    expect(air.dmg).toBe(0);
+  });
+
   test("시드가 같으면 모든 화면에서 같은 배치가 나오고, 바리케이드 줄마다 한 차선은 비어 있다", () => {
     const a = buildLayout(1234), b = buildLayout(1234), c = buildLayout(999);
     expect(a.obstacles).toEqual(b.obstacles);

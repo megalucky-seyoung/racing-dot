@@ -1,6 +1,6 @@
 import { FACE, FINISH_S, HALF, LANE, N, S, START_S, idxAt, nearest, posAt, pts, tailAt, zoneAt } from "./course";
 import { clamp, lerp, angDiff, type Rng } from "./math";
-import type { Layout } from "./obstacles";
+import { OBSTACLE_SIZE, type Layout } from "./obstacles";
 
 // Tuning values from the approved prototype.
 export const MAX_SPEED = 147;
@@ -275,12 +275,15 @@ export function stepCar(c: Car, dt: number, input: Input, world: World, hooks: H
     const dx = c.x - o.x, dy = c.y - o.y;
     if (dx * dx + dy * dy > 400) continue;
     const along = dx * Math.cos(o.a) + dy * Math.sin(o.a), across = -dx * Math.sin(o.a) + dy * Math.cos(o.a);
-    if (Math.abs(along) < 8.5 && Math.abs(across) < 12) {
-      const sg = Math.sign(along) || -1;
-      c.x += Math.cos(o.a) * sg * (8.5 - Math.abs(along)); c.y += Math.sin(o.a) * sg * (8.5 - Math.abs(along));
+    const box = OBSTACLE_SIZE[o.kind ?? "barricade"];
+    if (Math.abs(along) < box.along && Math.abs(across) < box.across) {
+      // push out along whichever axis needs the shorter move
+      const pa = box.along - Math.abs(along), pc = box.across - Math.abs(across), side = pc < pa;
+      const sg = Math.sign(side ? across : along) || -1, ux = side ? -Math.sin(o.a) : Math.cos(o.a), uy = side ? Math.cos(o.a) : Math.sin(o.a);
+      c.x += ux * sg * (side ? pc : pa); c.y += uy * sg * (side ? pc : pa);
       if (c.bump <= 0) {
         damage(c, o.x, o.y, Math.abs(c.v), world, hooks);
-        c.v *= 0.3; c.kx += Math.cos(o.a) * sg * 60; c.ky += Math.sin(o.a) * sg * 60; c.bump = 0.6;
+        c.v *= 0.3; c.kx += ux * sg * 60; c.ky += uy * sg * 60; c.bump = 0.6;
         hooks.onSpark?.(o.x, o.y, OBS_H);
       }
     }

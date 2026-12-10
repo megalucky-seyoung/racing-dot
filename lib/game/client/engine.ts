@@ -7,7 +7,7 @@ import {
 } from "../physics";
 import { FLAG, type CarWire, type Phase, type ResultRow, type RosterEntry, type ServerMsg } from "../protocol";
 import { COLORS, GRACE, INTER, won } from "../rules";
-import { buildScenery, carStack, cloneStack, dent, gantryStack, makeObstacleStack, shade, type Scenery, type Stack } from "./sprites";
+import { bikeStack, buildScenery, carStack, cloneStack, dent, gantryStack, makeObstacleStack, motoStack, sedanStack, shade, type Scenery, type Stack } from "./sprites";
 
 export interface TowerRow {
   id: string;
@@ -107,6 +107,9 @@ export class GameEngine {
   private scenery: Scenery = buildScenery();
   private carSets = COLORS.map(carStack);
   private obsSet = makeObstacleStack();
+  private sedanSets = ["#eceff1", "#37474f", "#1565c0", "#9e9e9e"].map(sedanStack);
+  private motoSet = motoStack("#d32f2f");
+  private bikeSet = bikeStack("#2e7d32");
   private gantrySets = new Map<number, Stack>();
   private layout: Layout = buildLayout(1);
   private seed = -1;
@@ -636,7 +639,11 @@ export class GameEngine {
         ctx.fillRect(Math.round(sx) - 2, Math.round(sy) - 2 - k, 4, 4);
       }
     });
-    for (const o of this.layout.obstacles) if (vis(o.x, o.y)) push(o.x, o.y, () => this.drawStack(this.obsSet, o.x, o.y, o.a, 0));
+    this.layout.obstacles.forEach((o, i) => {
+      if (!vis(o.x, o.y)) return;
+      const set = o.kind === "car" ? this.sedanSets[i % this.sedanSets.length] : o.kind === "moto" ? this.motoSet : o.kind === "bike" ? this.bikeSet : this.obsSet;
+      push(o.x, o.y, () => this.drawStack(set, o.x, o.y, o.a, 0));
+    });
     for (const o of this.layout.gantries) if (vis(o.x, o.y)) {
       let set = this.gantrySets.get(o.mask);
       if (!set) { set = gantryStack(o.mask); this.gantrySets.set(o.mask, set); }

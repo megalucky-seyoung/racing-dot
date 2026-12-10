@@ -1,10 +1,8 @@
 import { expect, test } from "@playwright/test";
 
-test("홈 화면이 열리고 시작 안내 제목이 보인다", async ({ page }) => {
+test("주소를 열면 이름 입력 없이 공용 방 화면이 열린다", async ({ page }) => {
   await page.goto("/");
 
-  await expect(page).toHaveTitle("Create Next App");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(
-    "To get started"
-  );
+  await expect(page).toHaveTitle("로드스터-분노의질주");
+  await expect(page.getByTestId("game")).toBeVisible();
 });

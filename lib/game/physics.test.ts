@@ -2,11 +2,11 @@ import { describe, expect, test } from "vitest";
 
 import { FINISH_S, HALF, LANE, S, START_S, ZONES, idxAt, posAt } from "./course";
 import { makeRng } from "./math";
-import { buildLayout, type Layout } from "./obstacles";
+import { VEHICLE_SHARE, buildLayout, vehiclesAt, type Layout } from "./obstacles";
 import { BOOST_DUR, HOVER_MAX, NO_INPUT, collidePair, makeCar, stepCar, type Car, type Hooks, type Input, type World } from "./physics";
 
 const DT = 1 / 60;
-const emptyLayout = (): Layout => ({ obstacles: [], overheads: [], gantries: [], rows: [] });
+const emptyLayout = (): Layout => ({ obstacles: [], overheads: [], gantries: [], rows: [], traffic: [] });
 const world = (layout = emptyLayout()): World => ({ layout, holes: [], racing: true, raceT: 5 });
 const hooks = (): Hooks => ({ rand: makeRng(3) });
 const carAt = (s: number, lat = 0) => {
@@ -141,36 +141,58 @@ describe("벽타기", () => {
 });
 
 describe("방해물 배치", () => {
-  test("땅 방해물의 60%는 일반 자동차·오토바이·자전거이고, 위치와 빈 차선은 그대로다", () => {
+  test("땅 방해물의 대부분은 일반 자동차가 되고, 탈것은 레이스가 시작되면 앞으로 달린다", () => {
     for (const seed of [1, 42, 1234, 98765]) {
-      const { obstacles } = buildLayout(seed);
-      const vehicles = obstacles.filter((o) => o.kind !== "barricade");
-      expect(vehicles.length).toBe(Math.round(obstacles.length * 0.6));
-      expect(new Set(vehicles.map((o) => o.kind))).toEqual(new Set(["car", "moto", "bike"]));
+      const layout = buildLayout(seed);
+      const first = layout.traffic.filter((v) => v.t0 === 0);
+      expect(first.length).toBe(Math.round((first.length + layout.obstacles.length) * VEHICLE_SHARE));
+      expect(new Set(first.map((v) => v.kind))).toEqual(new Set(["car", "moto", "bike"]));
+      const cars = layout.traffic.filter((v) => v.kind === "car").length;
+      expect(cars).toBeGreaterThan(layout.traffic.length * 0.6);
+      expect(cars).toBeGreaterThan(layout.obstacles.length);
+      const at0 = vehiclesAt(layout, 0), at1 = vehiclesAt(layout, 1);
+      for (const v of first.filter((v) => v.s0 < FINISH_S - 100)) {
+        expect(at0.find((o) => o.id === v.id)!.s).toBeCloseTo(v.s0);
+        expect(at1.find((o) => o.id === v.id)!.s).toBeGreaterThanOrEqual(v.s0 + 40);
+      }
     }
   });
 
-  test("일반 자동차에도 땅에서는 부딪히고, 공중 부양 중에는 위로 지나간다", () => {
-    const s = PLAIN_S + 60, p = posAt(s, 0);
-    const layout = { ...emptyLayout(), obstacles: [{ x: p.x, y: p.y, a: p.a, s, lane: 0, kind: "car" as const }] };
+  test("레이스 내내 코스 뒤쪽에서 새 탈것이 계속 들어온다", () => {
+    const layout = buildLayout(42);
+    const late = new Set(layout.traffic.filter((v) => v.t0 > 0).map((v) => v.id));
+    for (const t of [5, 15, 25, 35, 44]) expect(vehiclesAt(layout, t).some((v) => late.has(v.id) && v.s < START_S + 250)).toBe(true);
+  });
+
+  test("달려오는 일반 자동차에 땅에서는 부딪히고, 공중 부양 중에는 위로 지나간다", () => {
+    const layout = { ...emptyLayout(), traffic: [{ id: 1, kind: "car" as const, lane: 0, s0: PLAIN_S + 70, t0: 5, v: 40 }] };
     const ground = carAt(PLAIN_S);
-    ground.v = 120;
+    ground.v = 140;
     run(ground, 1, go(), world(layout));
     expect(ground.dmg).toBeGreaterThan(0);
     const air = carAt(PLAIN_S);
-    air.v = 120;
+    air.v = 140;
     run(air, 1, go({ jump: true }), world(layout));
     expect(air.dmg).toBe(0);
+  });
+
+  test("신호등 줄은 절반만 남고, 방해물 줄은 몰리지 않게 50–90 간격으로 퍼진다", () => {
+    for (const seed of [1, 42, 1234]) {
+      const a = buildLayout(seed);
+      expect(a.gantries.length).toBe(a.rows.filter((r) => r.type === "o").length);
+      const gaps = a.rows.slice(1).map((r, i) => r.s - a.rows[i].s);
+      expect(Math.min(...gaps)).toBeGreaterThanOrEqual(50);
+    }
   });
 
   test("시드가 같으면 모든 화면에서 같은 배치가 나오고, 바리케이드 줄마다 한 차선은 비어 있다", () => {
     const a = buildLayout(1234), b = buildLayout(1234), c = buildLayout(999);
     expect(a.obstacles).toEqual(b.obstacles);
-    expect(a.obstacles).not.toEqual(c.obstacles);
+    expect(a.traffic).toEqual(b.traffic);
+    expect(a.traffic).not.toEqual(c.traffic);
     for (const row of a.rows.filter((r) => r.type === "g")) expect(row.lanes.length).toBeLessThan(3);
     const gaps = a.rows.slice(1).map((r, i) => r.s - a.rows[i].s);
-    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(24);
-    expect(Math.max(...gaps)).toBeLessThanOrEqual(50);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(50);
     expect(a.rows.at(-1)!.s).toBeLessThan(FINISH_S);
     expect(LANE).toBe(20);
   });

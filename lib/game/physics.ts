@@ -1,6 +1,6 @@
 import { FACE, FINISH_S, HALF, LANE, N, S, START_S, idxAt, nearest, posAt, pts, tailAt, zoneAt } from "./course";
 import { clamp, lerp, angDiff, type Rng } from "./math";
-import { OBSTACLE_SIZE, type Layout } from "./obstacles";
+import { OBSTACLE_SIZE, vehiclesAt, type Layout } from "./obstacles";
 
 // Tuning values from the approved prototype.
 export const MAX_SPEED = 147;
@@ -271,7 +271,7 @@ export function stepCar(c: Car, dt: number, input: Input, world: World, hooks: H
   }
   c.hz = Math.max(c.z, c.wallZ);
   // 방해물 — hit only when low enough
-  if (c.hz < OBS_H + 1) for (const o of world.layout.obstacles) {
+  if (c.hz < OBS_H + 1) for (const o of [...world.layout.obstacles, ...vehiclesAt(world.layout, world.raceT)]) {
     const dx = c.x - o.x, dy = c.y - o.y;
     if (dx * dx + dy * dy > 400) continue;
     const along = dx * Math.cos(o.a) + dy * Math.sin(o.a), across = -dx * Math.sin(o.a) + dy * Math.cos(o.a);

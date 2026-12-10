@@ -1,6 +1,6 @@
 import { HALF, LANE, S, idxAt, latOf, posAt, pts, zoneAt } from "./course";
 import { angDiff, clamp } from "./math";
-import { OBSTACLE_SIZE } from "./obstacles";
+import { OBSTACLE_SIZE, vehiclesAt } from "./obstacles";
 import { MAX_SPEED, type Car, type Input, type World } from "./physics";
 
 export interface BotBrain {
@@ -56,7 +56,9 @@ export function botInput(c: Car, b: BotBrain, dt: number, world: World, others: 
   const { obstacles, overheads } = world.layout;
   const here = S[c.idx];
   const hazards: { s: number; lane: number; back: number }[] = [
-    ...obstacles.map((o) => ({ s: o.s, lane: o.lane, back: !o.kind || o.kind === "barricade" ? 4 : OBSTACLE_SIZE[o.kind].along })),
+    ...obstacles.map((o) => ({ s: o.s, lane: o.lane, back: 4 })),
+    // a vehicle ahead counts where it will be once the bot gets there; one alongside counts its full length
+    ...vehiclesAt(world.layout, world.raceT).map((v) => ({ s: v.s, lane: v.lane, back: OBSTACLE_SIZE[v.kind].along + 4 })),
     ...world.holes.map((h) => ({ s: h.s, lane: h.lane, back: 4 })),
   ];
   const Wd = 120 + c.v * 0.45, latNow = latOf(c.x, c.y, c.idx);
@@ -99,19 +101,19 @@ export function botInput(c: Car, b: BotBrain, dt: number, world: World, others: 
   const boost = c.boost >= 1 && Math.abs(d) < 0.12 && rand() < 0.03;
   if (rand() < 0.0015) b.botHover = 1 + rand() * 2;
   b.botHover -= dt;
-  // unstick: slow, or pressing into something without getting further, for over a second → try another lane
+  // unstick: slow, or pressing into something without getting further, for 0.7 s → another lane, back up, hover over
   if (here > b.bestS + 1) {
     b.bestS = here;
     b.noProg = 0;
   } else if (world.racing && world.raceT > 1.5 && b.backT <= 0) b.noProg += dt;
   b.slowT = Math.abs(c.v) < 35 && world.racing && world.raceT > 1.5 ? b.slowT + dt : 0;
-  if (b.slowT > 1.1 || b.noProg > 1.1) {
+  if (b.slowT > 0.7 || b.noProg > 0.7) {
     b.lane = [-LANE, 0, LANE].filter((l) => l !== b.lane)[(rand() * 2) | 0];
     b.laneCd = 0.8;
     b.slowT = 0;
     b.noProg = 0;
-    b.backT = 0.4;
-    b.escapeT = 1.2;
+    b.backT = 0.25;
+    b.escapeT = 1.0;
   }
   if (lightsNear || overheads.some((o) => o.s - here > -8 && o.s - here < 80 + c.v * 0.4 && Math.abs(o.lane - b.lane) < 12)) b.botHover = 0; // stay low under traffic lights
   if (b.backT > 0) {

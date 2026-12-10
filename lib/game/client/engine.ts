@@ -1,6 +1,6 @@
 import { FINISH_S, HALF, RACE, START_S, WH, WW, gridPos, idxAt, pts } from "../course";
 import { angDiff, clamp, lerp } from "../math";
-import { buildLayout, type Layout } from "../obstacles";
+import { buildLayout, vehiclesAt, type Layout } from "../obstacles";
 import {
   BOOST_CD, BOOST_DUR, FALL_T, HOLE_WARN, NO_INPUT, collidePair, makeCar, progressOf, stepCar,
   type Body, type Car, type Hit, type Hole, type Hooks, type Input, type World,
@@ -385,7 +385,9 @@ export class GameEngine {
 
   private world(): World {
     const lp = this.localPhase();
-    return { layout: this.layout, holes: this.holes, racing: lp.phase === "race", raceT: lp.t };
+    // before the start the clock counts the countdown; traffic waits at its starting places until GO
+    const racing = lp.phase === "race";
+    return { layout: this.layout, holes: this.holes, racing, raceT: racing ? lp.t : 0 };
   }
 
   private hooks(): Hooks {
@@ -639,11 +641,12 @@ export class GameEngine {
         ctx.fillRect(Math.round(sx) - 2, Math.round(sy) - 2 - k, 4, 4);
       }
     });
-    this.layout.obstacles.forEach((o, i) => {
-      if (!vis(o.x, o.y)) return;
-      const set = o.kind === "car" ? this.sedanSets[i % this.sedanSets.length] : o.kind === "moto" ? this.motoSet : o.kind === "bike" ? this.bikeSet : this.obsSet;
-      push(o.x, o.y, () => this.drawStack(set, o.x, o.y, o.a, 0));
-    });
+    for (const o of this.layout.obstacles) if (vis(o.x, o.y)) push(o.x, o.y, () => this.drawStack(this.obsSet, o.x, o.y, o.a, 0));
+    for (const v of vehiclesAt(this.layout, this.world().raceT)) {
+      if (!vis(v.x, v.y)) continue;
+      const set = v.kind === "car" ? this.sedanSets[v.id % this.sedanSets.length] : v.kind === "moto" ? this.motoSet : this.bikeSet;
+      push(v.x, v.y, () => this.drawStack(set, v.x, v.y, v.a, v.z));
+    }
     for (const o of this.layout.gantries) if (vis(o.x, o.y)) {
       let set = this.gantrySets.get(o.mask);
       if (!set) { set = gantryStack(o.mask); this.gantrySets.set(o.mask, set); }

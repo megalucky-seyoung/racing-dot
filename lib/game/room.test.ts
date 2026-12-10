@@ -169,7 +169,7 @@ describe("공용 방의 판 흐름", () => {
     expect(car.i).toBe(idxAt(START_S + 50));
   });
 
-  test.each([1, 2, 3, 4, 5, 6])("혼자 봇과 달린 판에서 1등이 30초 안에 도착하고 오래 멈춰 선 봇은 스스로 빠져나온다 (seed %i)", (seed) => {
+  test.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])("혼자 봇과 달린 판에서 1등이 30초 안에 도착하고, 어떤 봇도 3초 넘게 멈춰 서지 않는다 (seed %i)", (seed) => {
     const h = harness(seed);
     h.room.join("a");
     h.advance(7.1);
@@ -183,10 +183,11 @@ describe("공용 방의 판 흐름", () => {
       if (snap.firstAt != null && firstAt == null) firstAt = snap.firstAt;
       for (const c of snap.cars) {
         if (c.id === "a" || c.ft != null) continue;
-        const prev = best.get(c.id) ?? -1;
-        stuck.set(c.id, c.i <= prev ? (stuck.get(c.id) ?? 0) + 0.033 : 0);
-        best.set(c.id, Math.max(prev, c.i));
-        expect(stuck.get(c.id)!).toBeLessThan(8);
+        // standing still: not moving forward from one moment to the next; a sinkhole fall is the hole's penalty
+        const prev = best.get(c.id) ?? -1, falling = (c.f & 4) !== 0;
+        stuck.set(c.id, c.i > prev ? 0 : (stuck.get(c.id) ?? 0) + (falling ? 0 : 0.033));
+        best.set(c.id, c.i);
+        expect(stuck.get(c.id)!).toBeLessThan(3);
         lanes.add(Math.round(latOf(c.x, c.y, c.i) / LANE));
       }
     });

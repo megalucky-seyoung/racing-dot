@@ -1,5 +1,5 @@
 import { botInput, makeBrain, type BotBrain } from "./bot";
-import { FINISH_S, LANE, S, START_S, gridPos, posAt } from "./course";
+import { FINISH_S, LANE, N, S, START_S, gridPos, posAt } from "./course";
 import { buildLayout, type Layout } from "./obstacles";
 import { collidePair, makeCar, stepCar, type Car, type Hit, type Hole, type World } from "./physics";
 import type { CarWire, ClientMsg, Phase, ResultRow, RosterEntry, ServerMsg } from "./protocol";
@@ -110,12 +110,14 @@ export class Room {
     const racer = this.racers.get(id);
     if (!racer || racer.bot || msg.round !== this.round) return;
     const c = racer.car, w = msg.c;
+    if (!validWire(w)) return;
     Object.assign(c, { x: w.x, y: w.y, a: w.a, v: w.v, z: w.z, hz: w.hz, roll: w.r, idx: w.i, dmg: w.d, kx: w.kx, ky: w.ky });
     c.flip = w.f & 8 ? 1 : 0;
     c.fall = w.f & 4 ? 1 : 0;
     c.hovering = !!(w.f & 1);
     c.boosting = !!(w.f & 2);
-    if (msg.h.length) racer.hits.push(...msg.h.slice(0, 8));
+    const hits = msg.h.slice(0, 8).filter((h) => h && [h.lx, h.ly, h.t, h.amt].every(Number.isFinite));
+    if (hits.length) racer.hits.push(...hits);
     if (this.phase === "race" && !c.finished && w.ft != null && S[w.i] >= FINISH_S) {
       this.finish(c, Math.min(Math.max(0, w.ft), this.raceT()));
     }
@@ -348,6 +350,13 @@ export class Room {
     }
     this.io.broadcast({ t: "snap", now, firstAt: this.firstAt, cars, hits });
   }
+}
+
+const NUM_FIELDS = ["x", "y", "a", "v", "z", "hz", "r", "f", "d", "kx", "ky"] as const;
+
+/** a pose from a browser is trusted only when every number is finite and its index lies on the course */
+function validWire(w: Omit<CarWire, "id">) {
+  return NUM_FIELDS.every((k) => Number.isFinite(w[k])) && Number.isInteger(w.i) && w.i >= 0 && w.i < N && (w.ft == null || Number.isFinite(w.ft));
 }
 
 const round1 = (v: number) => Math.round(v * 10) / 10;

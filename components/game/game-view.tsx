@@ -73,7 +73,7 @@ function ResultsColumn({ title, rows, myId, value }: { title: string; rows: Resu
                   {r.id === myId ? `${r.name} (나)` : r.name}
                   {r.bot && <Bot />}
                 </TableCell>
-                <TableCell className={`py-0.5 pr-4 text-right text-muted-foreground ${s.mono} ${r.ft == null ? s.dnf : ""}`}>{value(r)}</TableCell>
+                <TableCell className={`py-0.5 pr-4 text-right text-muted-foreground ${s.mono}`}>{value(r)}</TableCell>
               </TableRow>
             ))}
           </TableBody>

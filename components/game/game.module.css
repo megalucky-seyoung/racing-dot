@@ -316,9 +316,6 @@ kbd.k {
   background: color-mix(in oklch, var(--foreground) 16%, transparent);
   font-weight: 700;
 }
-.results td.dnf {
-  font-style: italic;
-}
 
 .queue {
   position: absolute;

@@ -3,14 +3,9 @@ import { expect, test } from "vitest";
 
 import Home from "@/app/page";
 
-test("홈 화면은 시작 안내 제목과 배포 링크를 보여준다", () => {
+test("게임 서버 주소가 설정되지 않으면 화면이 그 사실과 넣을 환경 변수 이름을 알려준다", () => {
   render(<Home />);
 
-  expect(
-    screen.getByRole("heading", { level: 1, name: /To get started/i })
-  ).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: /Deploy Now/i })).toHaveAttribute(
-    "href",
-    expect.stringContaining("vercel.com/new")
-  );
+  expect(screen.getByText("게임 서버 주소가 설정되지 않았어요")).toBeInTheDocument();
+  expect(screen.getByText(/NEXT_PUBLIC_GAME_SERVER_URL/)).toBeInTheDocument();
 });

@@ -16,6 +16,9 @@ const eslintConfig = defineConfig([
     // .claude/worktrees holds duplicate checkouts of this app.
     ".claude/**",
     ".agents/**",
+    // Wrangler build output and generated Workers runtime types.
+    "**/.wrangler/**",
+    "worker/worker-configuration.d.ts",
   ]),
 ]);
 

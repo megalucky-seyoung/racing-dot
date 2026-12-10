@@ -7,11 +7,14 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "postinstall": "bun scripts/install-playwright-browser.ts"
+    "postinstall": "bun scripts/install-playwright-browser.ts",
+    "server:dev": "wrangler dev -c worker/wrangler.jsonc --port 8787",
+    "server:deploy": "wrangler deploy -c worker/wrangler.jsonc",
+    "server:types": "wrangler types -c worker/wrangler.jsonc worker/worker-configuration.d.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -39,7 +42,8 @@
     "jsdom": "^31.0.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.0",
+    "wrangler": "^4.172.1"
   },
   "packageManager": "bun@1.3.6",
   "ignoreScripts": [
